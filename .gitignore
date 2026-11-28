@@ -10,6 +10,9 @@ tools/imgtest/*.o
 tools/imgtest/*.png
 tools/sprites/*.png
 
+# Superseded firmware image, kept locally only
+esp/release/forever-arena-v0.1.0.bin
+
 # Rebuild check copies
 .rebuild-test/
 

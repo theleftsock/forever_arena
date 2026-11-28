@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
+Next firmware: 0.3.0 (`FW_VERSION` bumped; no release `.bin` built yet). Every rebuilt release `.bin` gets a new version number.
+
 ### Added
 - Browser home page (`browser/index.html`): pixel blackletter title, animated class sprites, links to the arena and the sprite gallery.
 - Sprite gallery (`browser/sprites.html`): every class sprite plus 3 alternate designs each (`browser/sprite-variants.js`), drawn with the game's own drawing steps and enlarged; zoom, HP bar, and unit-circle guide controls; actual browser and ESP sizes; circle-fit check.

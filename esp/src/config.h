@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION      "0.2.0"
+#define FW_VERSION      "0.3.0"
 #define HOSTNAME        "forever-arena"        // http://forever-arena.local
 #define AP_SSID_PREFIX  "ForeverArena-"        // setup hotspot name, + last 4 hex of chip id
 #define AP_IP_STR       "192.168.4.1"
