@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprite Gallery</title>
+<style>
+  body { margin: 0; background: #fff; color: #111; font: 14px/1.4 system-ui, sans-serif; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; text-transform: capitalize; }
+  p.note { color: #555; font-size: 12px; margin: 0 0 8px; max-width: 900px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 8px 0; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .card { border: 1px solid #ddd; padding: 8px; }
+  .card.current { border-color: #111; }
+  .card h3 { font-size: 12px; margin: 0 0 6px; }
+  .sizes { display: flex; align-items: center; gap: 12px; margin-top: 6px; font-size: 11px; color: #555; }
+  .sizes span { display: flex; align-items: center; gap: 4px; }
+  canvas { image-rendering: pixelated; display: block; }
+  .ok { color: #2a9d4b; } .bad { color: #c0392b; font-weight: bold; }
+  a { color: #1f6fe0; }
+</style>
+</head>
+<body>
+<h1>Sprite Gallery</h1>
+<p class="note">
+  A (dark border) is the in-game sprite; B–D are alternates from <code>sprite-variants.js</code>.
+  The large view is drawn with the game's own drawing steps (sprite 19.2×24 px, HP bar, name) at in-game pixels,
+  then enlarged without smoothing, so it shows exactly what the arena canvas contains. Small views: actual browser size and SmallTV Ultra (ESP) size.
+  <a href="index.html">Home</a> · <a href="arena.html">Arena</a>
+</p>
+<div class="controls">
+  <label>Zoom <input id="zoom" type="range" min="1" max="12" value="6"> <b id="zoomVal">6×</b></label>
+  <label><input id="hp" type="checkbox" checked> HP bar and name</label>
+  <label><input id="guide" type="checkbox"> Unit circle guide (not drawn in game)</label>
+  <label>HP <input id="hpPct" type="range" min="0" max="100" value="70"></label>
+</div>
+<div id="gallery"></div>
+
+<script src="sprites.js"></script>
+<script src="sprite-variants.js"></script>
+<script>
+// Constants copied from game.js
+const SIDE_COLORS = ['#2a9d4b', '#c0392b'];
+const UNIT_R = 12;
+const CLASSES = ['warrior', 'tank', 'archer', 'mage', 'healer'];
+
+function fits(rows) {                      // cell center within 5.75 cells of grid center
+  for (let r = 0; r < rows.length; r++)
+    for (let c = 0; c < rows[r].length; c++) {
+      if (rows[r][c] === '.') continue;
+      const dx = c + 0.5 - 6, dy = r + 0.5 - 6;
+      if (dx * dx + dy * dy > 5.75 * 5.75) return false;
+    }
+  return true;
+}
+
+// 12x12 source image, same as spriteFor() in game.js
+function spriteImg(rows, side) {
+  const c = document.createElement('canvas');
+  c.width = rows[0].length; c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.') return;
+    g.fillStyle = ch === 'T' ? SIDE_COLORS[side] : SPRITE_PALETTE[ch];
+    g.fillRect(x, y, 1, 1);
+  }));
+  return c;
+}
+
+// Same steps as drawUnit() in game.js, at in-game pixel size.
+function drawUnit(ctx, rows, side, x, y, facing, opts) {
+  if (opts.guide) {
+    ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, UNIT_R, 0, Math.PI * 2); ctx.stroke();
+  }
+  const img = spriteImg(rows, side);
+  const w = img.width * SPRITE_SCALE * SPRITE_WIDTH_SCALE, h = img.height * SPRITE_SCALE;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(x, y);
+  ctx.scale(facing, 1);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  if (!opts.hp) return;
+  const bw = 32, bh = 4, bx = x - bw / 2, by = y - UNIT_R - 10, pct = opts.pct;
+  ctx.fillStyle = '#ddd'; ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = pct > 0.5 ? '#2ecc71' : pct > 0.25 ? '#f1c40f' : '#e74c3c';
+  ctx.fillRect(bx, by, bw * pct, bh);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
+  ctx.fillStyle = '#111'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText(opts.name, x, y + UNIT_R + 13);
+}
+
+// Both teams facing each other, rendered at 1x in-game pixels.
+function scene(rows, opts) {
+  const cv = document.createElement('canvas');
+  cv.width = 96; cv.height = 60;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  drawUnit(g, rows, 0, 24, 28, 1, { ...opts, name: 'Ash' });
+  drawUnit(g, rows, 1, 72, 28, -1, { ...opts, name: 'Bryn' });
+  return cv;
+}
+
+function enlarge(cv, zoom) {
+  cv.style.width = cv.width * zoom + 'px';
+  cv.style.height = cv.height * zoom + 'px';
+  return cv;
+}
+
+function esp(rows) {                       // 1 px per cell, no narrowing (display.cpp)
+  const cv = spriteImg(rows, 0);
+  return cv;
+}
+
+function card(name, rows, current, opts) {
+  const el = document.createElement('div');
+  el.className = 'card' + (current ? ' current' : '');
+  const ok = fits(rows);
+  el.innerHTML = `<h3>${name} <span class="${ok ? 'ok' : 'bad'}">${ok ? '✓ fits' : '✗ outside circle'}</span></h3>`;
+  el.append(enlarge(scene(rows, opts), opts.zoom));
+  const sizes = document.createElement('div'); sizes.className = 'sizes';
+  const b = document.createElement('span'); b.append(scene(rows, opts), 'Browser 1×');
+  const e = document.createElement('span'); e.append(esp(rows), 'ESP 1×');
+  sizes.append(b, e);
+  el.append(sizes);
+  return el;
+}
+
+const $ = id => document.getElementById(id);
+function render() {
+  const opts = { zoom: +$('zoom').value, hp: $('hp').checked, guide: $('guide').checked, pct: $('hpPct').value / 100 };
+  $('zoomVal').textContent = opts.zoom + '×';
+  const gallery = $('gallery');
+  gallery.innerHTML = '';
+  for (const cls of CLASSES) {
+    const h = document.createElement('h2'); h.textContent = cls;
+    const row = document.createElement('div'); row.className = 'row';
+    row.append(card('A: In game', SPRITES[cls], true, opts));
+    for (const [name, rows] of Object.entries(SPRITE_VARIANTS[cls] || {})) row.append(card(name, rows, false, opts));
+    gallery.append(h, row);
+  }
+}
+['zoom', 'hp', 'guide', 'hpPct'].forEach(id => $(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>

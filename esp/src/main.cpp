@@ -1,0 +1,67 @@
+// Forever Arena for the GeekMagic SmallTV Ultra (ESP8266).
+// Boot order matters: Wi-Fi + web server + OTA come up before the game, so a game bug can never
+// lock you out of uploading a fixed firmware. Repeated crashes trigger safe mode (no game).
+#include <Arduino.h>
+#include <LittleFS.h>
+#include "app.h"
+#include "config.h"
+#include "display.h"
+#include "game.h"
+#include "images.h"
+#include "net.h"
+
+bool appPaused = false;
+int appSpeed = 8;   // default 8x
+bool appSafeMode = false;
+bool appUpdating = false;
+
+struct RtcBoot { uint32_t magic; uint32_t count; };
+static RtcBoot rtcBoot;
+static bool bootMarkedOk = false;
+
+// Count resets that happen shortly after boot. RTC memory survives resets but not power loss.
+static void checkSafeMode() {
+  ESP.rtcUserMemoryRead(0, (uint32_t*)&rtcBoot, sizeof rtcBoot);
+  if (rtcBoot.magic != 0xFA11A2E0) rtcBoot = { 0xFA11A2E0, 0 };
+  rtcBoot.count++;
+  ESP.rtcUserMemoryWrite(0, (uint32_t*)&rtcBoot, sizeof rtcBoot);
+  appSafeMode = rtcBoot.count > SAFE_MODE_RESETS;
+}
+
+static void markBootOk() {
+  rtcBoot.count = 0;
+  ESP.rtcUserMemoryWrite(0, (uint32_t*)&rtcBoot, sizeof rtcBoot);
+  bootMarkedOk = true;
+}
+
+void setup() {
+  Serial.begin(115200);
+  checkSafeMode();
+  randomSeed(RANDOM_REG32);
+  displayBegin();
+  if (!LittleFS.begin()) { LittleFS.format(); LittleFS.begin(); }
+
+  netBegin();
+  delay(3000);   // leave the address on screen for a moment
+
+  if (appSafeMode) {
+    displayMessage("SAFE MODE", "Game stopped after", "repeated resets.", "Upload firmware at", netAddress());
+    return;
+  }
+  gameBegin();
+}
+
+void loop() {
+  static uint32_t last = millis();
+  netLoop();
+  if (!bootMarkedOk && millis() > SAFE_MODE_WINDOW_MS) markBootOk();
+  if (appSafeMode || appUpdating) { last = millis(); delay(2); return; }
+  if (imageActive()) { imageLoop(); last = millis(); return; }   // arena paused while an image is shown
+
+  uint32_t now = millis();
+  if (now - last < 33) return;   // ~30 fps cap
+  float dt = min(0.05f, (now - last) / 1000.0f);
+  last = now;
+  if (!appPaused) for (int i = 0; i < appSpeed; i++) gameUpdate(dt);
+  displayFrame(netAddress(), appPaused, appSpeed);
+}

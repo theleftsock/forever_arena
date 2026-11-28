@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forever Arena</title>
+<style>
+  body { margin: 0; background: #fff; color: #111; font: 14px/1.4 system-ui, sans-serif; padding: 16px; }
+  /* 4 columns: arena | teams + log | leaderboard | loser board */
+  .layout { display: grid; gap: 16px; align-items: start;
+            grid-template-columns: minmax(320px, 2.2fr) minmax(260px, 1.3fr) minmax(180px, 1fr) minmax(180px, 1fr); }
+  /* canvas keeps 640x640 internal resolution and scales to its column, capped to viewport height */
+  canvas { border: 1px solid #ddd; display: block; width: 100%; max-width: calc(100vh - 34px);
+           height: auto; aspect-ratio: 1; }
+  .col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .board-list { max-height: calc(100vh - 110px); overflow-y: auto; }
+  @media (max-width: 1200px) { .layout { grid-template-columns: minmax(320px, 1.6fr) minmax(260px, 1fr); } }
+  @media (max-width: 720px)  { .layout { grid-template-columns: 1fr; } canvas { max-width: none; } }
+  .controls button { padding: 4px 10px; margin: 0 4px 4px 0; cursor: pointer; }
+  .controls button.on { background: #111; color: #fff; }
+  .legend span { display: inline-block; margin-right: 12px; font-size: 12px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+  .team h2 { margin: 4px 0; font-size: 15px; }
+  .unit { border-left: 4px solid; padding: 2px 8px; margin-bottom: 6px; }
+  .unit h3 { margin: 0; font-size: 13px; }
+  .unit .sub, li .sub { color: #555; font-size: 11px; }
+  .unit .stats { font: 11px monospace; color: #333; }
+  h2.board { margin: 0; font-size: 16px; }
+  ol { margin: 0; padding-left: 22px; font-size: 13px; }
+  li { margin-bottom: 4px; }
+  .champ { color: #b8860b; font-weight: bold; }
+  #log { font: 12px monospace; height: 160px; overflow-y: auto; border: 1px solid #ddd; padding: 6px; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <canvas id="arena" width="640" height="640"></canvas>
+
+  <div class="col">
+    <div class="controls">
+      <button id="new">New Teams</button>
+      <button id="pause">Pause</button>
+      <button class="speed" data-s="1">1x</button>
+      <button class="speed" data-s="2">2x</button>
+      <button class="speed" data-s="4">4x</button>
+      <button class="speed on" data-s="8">8x</button>
+    </div>
+    <div class="legend">
+      <span><i style="background:#1f6fe0"></i>Physical</span>
+      <span><i style="background:#e6b800"></i>Magic / Heal</span>
+      <span><i style="background:#888"></i>Miss</span>
+      <span><a href="index.html">Home</a> · <a href="sprites.html">Sprite gallery</a></span>
+    </div>
+    <div id="roster"></div>
+    <div id="log"></div>
+  </div>
+
+  <div class="col">
+    <h2 class="board">Leaderboard</h2>
+    <ol id="leaders" class="board-list"></ol>
+    <div class="controls"><button id="clear">Clear Boards</button></div>
+  </div>
+
+  <div class="col">
+    <h2 class="board">Loser Board</h2>
+    <ol id="losers" class="board-list"></ol>
+  </div>
+</div>
+
+  <script src="data.js"></script>
+  <script src="sprites.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

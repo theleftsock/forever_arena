@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forever Arena</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Title font; falls back to a serif when offline -->
+<link href="https://fonts.googleapis.com/css2?family=Jacquarda+Bastarda+9&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #fff; color: #111; font: 14px/1.4 system-ui, sans-serif;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+  .arena { position: relative; width: min(560px, 92vw); aspect-ratio: 1; border: 3px solid #111; border-radius: 50%;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  h1 { font-family: 'Jacquarda Bastarda 9', 'UnifrakturMaguntia', 'Old English Text MT', Georgia, serif;
+       font-weight: 400; font-size: clamp(48px, 13vw, 96px); line-height: 0.9; margin: 0; text-align: center;
+       color: #111; text-shadow: 3px 3px 0 #c0392b; letter-spacing: 1px; }
+  .tag { color: #555; font-size: 13px; margin: 0; text-align: center; }
+  canvas { image-rendering: pixelated; display: block; }
+  nav { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  nav a { font: 600 15px system-ui, sans-serif; color: #111; text-decoration: none; border: 2px solid #111;
+          padding: 8px 18px; background: #fff; box-shadow: 3px 3px 0 #111; }
+  nav a:hover { background: #111; color: #fff; }
+  nav a:active { transform: translate(3px, 3px); box-shadow: none; }
+  nav a.primary { background: #111; color: #fff; }
+  nav a.primary:hover { background: #fff; color: #111; }
+</style>
+</head>
+<body>
+<div class="arena">
+  <h1>Forever<br>Arena</h1>
+  <p class="tag">Two teams. One circle. Winners stay, forever.</p>
+  <canvas id="march" width="140" height="30"></canvas>
+  <nav>
+    <a class="primary" href="arena.html">Enter the Arena</a>
+    <a href="sprites.html">Sprite Gallery</a>
+  </nav>
+</div>
+
+<script src="sprites.js"></script>
+<script>
+// The five class sprites, drawn exactly as in game (2 px tall x 1.6 px wide per cell), bobbing in place.
+const TEAM = ['#2a9d4b', '#c0392b'];
+const ORDER = [['tank', 0], ['warrior', 0], ['healer', 0], ['archer', 1], ['mage', 1]];
+const ZOOM = 3;
+const cv = document.getElementById('march'), g = cv.getContext('2d');
+cv.style.width = cv.width * ZOOM + 'px'; cv.style.height = cv.height * ZOOM + 'px';
+
+const imgs = ORDER.map(([cls, side]) => {
+  const rows = SPRITES[cls], c = document.createElement('canvas');
+  c.width = 12; c.height = 12;
+  const s = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.') return;
+    s.fillStyle = ch === 'T' ? TEAM[side] : SPRITE_PALETTE[ch];
+    s.fillRect(x, y, 1, 1);
+  }));
+  return { c, facing: side ? -1 : 1 };
+});
+
+function frame(t) {
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.imageSmoothingEnabled = false;
+  const w = 12 * SPRITE_SCALE * SPRITE_WIDTH_SCALE, h = 12 * SPRITE_SCALE, step = cv.width / imgs.length;
+  imgs.forEach(({ c, facing }, i) => {
+    const x = step * (i + 0.5), y = 15 - (Math.floor(t / 250 + i) % 2);
+    g.save(); g.translate(x, y); g.scale(facing, 1);
+    g.drawImage(c, -w / 2, -h / 2, w, h);
+    g.restore();
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

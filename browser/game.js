@@ -1,0 +1,553 @@
+const canvas = document.getElementById('arena');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const ARENA = { x: W / 2, y: H / 2, r: Math.min(W, H) / 2 - 24 };
+const UNIT_R = 12;
+const PROJECTILE_SPEED = 340;
+const SUDDEN_DEATH_AT = 45;   // seconds: damage ramps up, healing halved
+const TIME_LIMIT = 120;       // seconds: higher total HP % wins
+const INTERMISSION = 2.5;     // seconds between rounds (sim time)
+const SIDE_COLORS = ['#2a9d4b', '#c0392b'];
+const SIDE_LABELS = ['Champion', 'Challenger'];
+const FX_COLORS = { phys: '#1f6fe0', mag: '#e6b800', heal: '#e6b800', miss: '#888' };
+const STORE_KEY = 'forever-arena-v1';
+
+// teams[0] = reigning champion (previous winner), teams[1] = new random challenger
+let teams, units, projectiles, beams, floaters, winner, elapsed, intermission;
+let round = 0;
+let boards = { leaders: [], losers: [] };
+let timeScale = 8, paused = false;   // default 8x
+
+// ---------- helpers ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const alive = u => u.hp > 0;
+const enemiesOf = u => units.filter(o => o.side !== u.side && alive(o));
+const alliesOf = u => units.filter(o => o.side === u.side && alive(o));
+const nearest = (u, list) => list.reduce((best, o) => (!best || dist(u, o) < dist(u, best) ? o : best), null);
+const hpPct = u => u.hp / u.stats.maxHp;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const dmgMult = () => (elapsed > SUDDEN_DEATH_AT ? 1 + (elapsed - SUDDEN_DEATH_AT) * 0.04 : 1);
+const healMult = () => (elapsed > SUDDEN_DEATH_AT ? 0.5 : 1);
+
+// ---------- generation ----------
+let uidCounter = 0;
+const uid = () => Date.now().toString(36) + (uidCounter++).toString(36) + Math.random().toString(36).slice(2, 6);
+
+function randomAttrs() {
+  const a = Object.fromEntries(ATTRS.map(k => [k, 0]));
+  for (let i = 0; i < ATTR_POINTS; i++) a[pick(ATTRS)]++;
+  return a;
+}
+
+const itemsFor = (cls, slot) =>
+  Object.keys(ITEMS).filter(id => ITEMS[id].slot === slot && ITEMS[id].classes.includes(cls));
+
+function randomMember() {
+  const cls = pick(Object.keys(CLASSES));
+  return {
+    name: pick(NAME_START) + pick(NAME_END),
+    cls,
+    attrs: randomAttrs(),
+    items: SLOTS.map(slot => pick(itemsFor(cls, slot))),
+  };
+}
+
+function randomTeam() {
+  return { id: uid(), name: `The ${pick(TEAM_ADJ)} ${pick(TEAM_NOUN)}`, wins: 0,
+           members: [randomMember(), randomMember()] };
+}
+
+function buildStats(m) {
+  const s = { ...CLASSES[m.cls].base, hit: BASE_HIT };
+  for (const k of ATTRS) s[k === 'acc' ? 'hit' : k] += m.attrs[k] * PER_POINT[k];
+  for (const id of m.items) {
+    for (const [k, v] of Object.entries(ITEMS[id].mods)) s[k] = (s[k] || 0) + v;
+  }
+  s.hit = Math.min(0.98, Math.max(0.05, s.hit));
+  s.attackCd = Math.max(0.3, s.attackCd);
+  return s;
+}
+
+const rosterStr = t => t.members.map(m => `${m.name} (${CLASSES[m.cls].label})`).join(', ');
+
+// ---------- movement ----------
+function moveToward(u, tx, ty, dt, stopDist = 0) {
+  const dx = tx - u.x, dy = ty - u.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= stopDist || d === 0) return;
+  const step = Math.min(u.stats.speed * dt, d - stopDist);
+  u.x += (dx / d) * step;
+  u.y += (dy / d) * step;
+}
+
+// Back away from a point; strafe sideways so the unit slides along the wall instead of pinning.
+function moveAway(u, from, dt, speedMult = 1) {
+  let dx = u.x - from.x, dy = u.y - from.y;
+  const d = Math.hypot(dx, dy) || 1;
+  dx /= d; dy /= d;
+  const toCenter = Math.hypot(u.x - ARENA.x, u.y - ARENA.y) / ARENA.r;
+  const strafe = toCenter > 0.7 ? 1.2 : 0.3;
+  const mx = dx - dy * u.strafeDir * strafe, my = dy + dx * u.strafeDir * strafe;
+  const m = Math.hypot(mx, my) || 1;
+  u.x += (mx / m) * u.stats.speed * speedMult * dt;
+  u.y += (my / m) * u.stats.speed * speedMult * dt;
+}
+
+// ---------- combat ----------
+function floater(t, text, color, dx = 0) {
+  floaters.push({ x: t.x + dx, y: t.y - UNIT_R, text, color, t: 0 });
+}
+
+// One attack = one hit roll, then a physical and/or magic component based on class scaling.
+function dealHit(src, tgt) {
+  if (!alive(tgt)) return;
+  if (Math.random() > src.stats.hit) { floater(tgt, 'miss', FX_COLORS.miss); return; }
+  const sc = CLASSES[src.cls].scaling;
+  const parts = [];
+  for (const type of ['phys', 'mag']) {
+    const power = src.stats[type] * (sc[type] || 0);
+    if (power < 1) continue;
+    const mitigation = type === 'phys' ? tgt.stats.armor : tgt.stats.res;
+    parts.push({ type, dmg: Math.round(Math.max(1, power - mitigation * 0.5) * rand(0.85, 1.15) * dmgMult()) });
+  }
+  parts.forEach((p, i) => {
+    tgt.hp = Math.max(0, tgt.hp - p.dmg);
+    floater(tgt, `-${p.dmg}`, FX_COLORS[p.type], (i - (parts.length - 1) / 2) * 22);
+  });
+  if (!alive(tgt)) log(`${src.name} defeated ${tgt.name}`, SIDE_COLORS[src.side]);
+}
+
+function meleeAttack(u, t) {
+  dealHit(u, t);
+  u.cd = u.stats.attackCd;
+  u.swing = 0.15;
+}
+
+function rangedAttack(u, t) {
+  projectiles.push({ x: u.x, y: u.y, src: u, tgt: t, kind: CLASSES[u.cls].projectile });
+  u.cd = u.stats.attackCd;
+}
+
+function heal(u, t) {
+  u.healTimer = u.stats.healCd;
+  // heals roll against hit chance like attacks; a miss still uses the cooldown
+  if (Math.random() > u.stats.hit) { floater(t, 'miss', FX_COLORS.miss); return; }
+  const amt = Math.round((u.stats.healBase + u.stats.mag * u.stats.healScale) * rand(0.9, 1.1) * healMult());
+  const real = Math.min(amt, t.stats.maxHp - t.hp);
+  t.hp += real;
+  beams.push({ a: u, b: t, t: 0 });
+  floater(t, `+${real}`, FX_COLORS.heal);
+}
+
+// Enemy tanks within their taunt radius pull aggro; otherwise nearest enemy.
+function pickTarget(u) {
+  const enemies = enemiesOf(u);
+  const taunters = enemies.filter(e => e.stats.tauntRadius && dist(u, e) <= e.stats.tauntRadius);
+  return nearest(u, taunters.length ? taunters : enemies);
+}
+
+function approachAndStrike(u, t, dt) {
+  if (!t) return;
+  u.target = t;
+  if (dist(u, t) > u.stats.range) moveToward(u, t.x, t.y, dt, u.stats.range * 0.9);
+  else if (u.cd <= 0) meleeAttack(u, t);
+}
+
+// ---------- AI behaviors ----------
+const BEHAVIORS = {
+  melee(u, dt) {
+    approachAndStrike(u, pickTarget(u), dt);
+  },
+
+  // Protect the most-injured ally: hit whoever is closest to them.
+  tank(u, dt) {
+    const enemies = enemiesOf(u);
+    if (!enemies.length) return;
+    const ward = alliesOf(u).filter(a => a !== u).sort((a, b) => hpPct(a) - hpPct(b))[0];
+    let t = null;
+    if (ward) {
+      const e = nearest(ward, enemies);
+      if (dist(e, ward) < 160) t = e;
+    }
+    approachAndStrike(u, t || nearest(u, enemies), dt);
+  },
+
+  ranged(u, dt) {
+    const t = pickTarget(u);
+    if (!t) return;
+    u.target = t;
+    const d = dist(u, t);
+    if (d < u.stats.preferredDist * 0.75) moveAway(u, t, dt, u.stats.kiteSpeedMult); // backpedal is slower
+    else if (d > u.stats.range) moveToward(u, t.x, t.y, dt, u.stats.range * 0.9);
+    if (d <= u.stats.range && u.cd <= 0) rangedAttack(u, t);
+  },
+
+  healer(u, dt) {
+    const allies = alliesOf(u);
+    const threat = pickTarget(u);
+    const hurt = allies.filter(a => hpPct(a) < 0.95).sort((a, b) => hpPct(a) - hpPct(b))[0];
+
+    if (hurt) {
+      u.target = hurt;
+      if (dist(u, hurt) > u.stats.healRange) moveToward(u, hurt.x, hurt.y, dt, u.stats.healRange * 0.8);
+      else if (u.healTimer <= 0) heal(u, hurt);
+    } else {
+      const buddy = allies.find(a => a !== u && CLASSES[a.cls].behavior !== 'healer');
+      if (buddy && threat) {
+        // stand behind buddy, on the side away from the threat
+        const dx = buddy.x - threat.x, dy = buddy.y - threat.y;
+        const d = Math.hypot(dx, dy) || 1;
+        moveToward(u, buddy.x + (dx / d) * 70, buddy.y + (dy / d) * 70, dt, 4);
+      } else if (threat && dist(u, threat) > u.stats.range) {
+        // no one to support: go fight
+        moveToward(u, threat.x, threat.y, dt, u.stats.range * 0.9);
+      }
+    }
+    if (threat && dist(u, threat) <= u.stats.range && u.cd <= 0) meleeAttack(u, threat);
+  },
+};
+
+// ---------- physics ----------
+function separate() {
+  const live = units.filter(alive);
+  for (let i = 0; i < live.length; i++) {
+    for (let j = i + 1; j < live.length; j++) {
+      const a = live[i], b = live[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const overlap = UNIT_R * 2 - d;
+      if (overlap > 0) {
+        const px = (dx / d) * overlap / 2, py = (dy / d) * overlap / 2;
+        a.x -= px; a.y -= py; b.x += px; b.y += py;
+      }
+    }
+  }
+}
+
+function clampToArena(u) {
+  const dx = u.x - ARENA.x, dy = u.y - ARENA.y;
+  const d = Math.hypot(dx, dy);
+  const max = ARENA.r - UNIT_R - 2;
+  if (d > max) {
+    u.x = ARENA.x + (dx / d) * max;
+    u.y = ARENA.y + (dy / d) * max;
+  }
+}
+
+// ---------- rounds & boards ----------
+function newGame() {
+  teams = [randomTeam(), randomTeam()];
+  startRound();
+}
+
+function startRound() {
+  round++;
+  units = []; projectiles = []; beams = []; floaters = [];
+  winner = null; elapsed = 0; intermission = 0;
+  teams.forEach((team, side) => {
+    const dir = side === 0 ? -1 : 1;
+    team.members.forEach((m, i) => {
+      const stats = buildStats(m);
+      const front = ['melee', 'tank'].includes(CLASSES[m.cls].behavior);
+      units.push({
+        name: m.name, cls: m.cls, side, stats, hp: stats.maxHp,
+        x: ARENA.x + dir * ARENA.r * (front ? 0.45 : 0.75),
+        y: ARENA.y + (i === 0 ? -40 : 40),
+        cd: rand(0, 0.5), healTimer: 0, swing: 0, target: null,
+        strafeDir: Math.random() < 0.5 ? 1 : -1,
+        facing: side === 0 ? 1 : -1,
+      });
+    });
+  });
+  renderRoster();
+  renderBoards();
+  log(`Round ${round}: ${teams[0].name} (${teams[0].wins}W) vs ${teams[1].name}`);
+}
+
+function endRound(winSide, reason) {
+  winner = winSide;
+  intermission = INTERMISSION;
+  const w = teams[winSide], l = teams[1 - winSide];
+  w.wins++;
+
+  const entry = boards.leaders.find(e => e.id === w.id);
+  if (entry) entry.wins = w.wins;
+  else boards.leaders.push({ id: w.id, name: w.name, wins: w.wins, roster: rosterStr(w) });
+  boards.leaders.sort((a, b) => b.wins - a.wins);
+  boards.leaders = boards.leaders.slice(0, 50);
+
+  boards.losers.unshift({ id: l.id, name: l.name, wins: l.wins, roster: rosterStr(l), beatenBy: w.name, round });
+  boards.losers = boards.losers.slice(0, 25);
+
+  saveBoards();
+  renderBoards();
+  log(`${w.name} win${reason ? ' ' + reason : ''} (${w.wins} total)`, SIDE_COLORS[winSide]);
+}
+
+function loadBoards() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (d) { boards = { leaders: d.leaders || [], losers: d.losers || [] }; round = d.round || 0; }
+  } catch { /* storage unavailable */ }
+}
+
+function saveBoards() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...boards, round })); } catch { /* ignore */ }
+}
+
+// ---------- DOM panels ----------
+function log(msg, color = '#111') {
+  const el = document.getElementById('log');
+  const line = document.createElement('div');
+  line.style.color = color;
+  line.textContent = `[R${round} ${elapsed.toFixed(1)}s] ${msg}`;
+  el.prepend(line);
+  while (el.childNodes.length > 100) el.removeChild(el.lastChild);
+}
+
+function renderRoster() {
+  const el = document.getElementById('roster');
+  el.innerHTML = teams.map((team, side) => `
+    <div class="team">
+      <h2 style="color:${SIDE_COLORS[side]}">${SIDE_LABELS[side]}: ${esc(team.name)} — ${team.wins}W</h2>
+      ${team.members.map(m => {
+        const s = buildStats(m);
+        const pts = ATTRS.map(k => `${ATTR_LABEL[k]} ${m.attrs[k]}`).join(' ');
+        const derived = `HP ${s.maxHp} ARM ${s.armor} RES ${s.res} SPD ${s.speed}<br>` +
+          `PHY ${+s.phys.toFixed(1)} MAG ${+s.mag.toFixed(1)} HIT ${Math.round(s.hit * 100)}% RNG ${s.range} CD ${+s.attackCd.toFixed(2)}s`;
+        return `<div class="unit" style="border-color:${SIDE_COLORS[side]}">
+          <h3>${esc(m.name)} — ${CLASSES[m.cls].label}</h3>
+          <div class="sub">${m.items.map(id => `${ITEMS[id].slot}: ${ITEMS[id].name}`).join(' · ')}<br>points: ${pts}</div>
+          <div class="stats">${derived}</div>
+        </div>`;
+      }).join('')}
+    </div>`).join('');
+}
+
+function renderBoards() {
+  const champId = teams && teams[0].wins > 0 ? teams[0].id : null;
+  document.getElementById('leaders').innerHTML = boards.leaders.slice(0, 15).map(e => `
+    <li class="${e.id === champId ? 'champ' : ''}">${esc(e.name)} — ${e.wins}W${e.id === champId ? ' ★' : ''}
+      <div class="sub">${esc(e.roster)}</div></li>`).join('') || '<li class="sub">No winners yet</li>';
+  document.getElementById('losers').innerHTML = boards.losers.map(e => `
+    <li>${esc(e.name)} — ${e.wins}W, lost to ${esc(e.beatenBy)} (R${e.round})
+      <div class="sub">${esc(e.roster)}</div></li>`).join('') || '<li class="sub">No losers yet</li>';
+}
+
+// ---------- update ----------
+function update(dt) {
+  beams.forEach(b => (b.t += dt));
+  beams = beams.filter(b => b.t < 0.35);
+  floaters.forEach(f => { f.t += dt; f.y -= 30 * dt; });
+  floaters = floaters.filter(f => f.t < 0.9);
+
+  if (winner !== null) {
+    intermission -= dt;
+    if (intermission <= 0) {
+      // winners stay as champion; a fresh random team challenges them
+      teams = [teams[winner], randomTeam()];
+      startRound();
+    }
+    return;
+  }
+
+  elapsed += dt;
+  for (const u of units) {
+    if (!alive(u)) continue;
+    u.cd -= dt; u.healTimer -= dt; u.swing -= dt;
+    BEHAVIORS[CLASSES[u.cls].behavior](u, dt);
+  }
+  separate();
+  units.forEach(clampToArena);
+
+  for (const p of projectiles) {
+    if (!alive(p.tgt)) { p.done = true; continue; }
+    const dx = p.tgt.x - p.x, dy = p.tgt.y - p.y;
+    const d = Math.hypot(dx, dy);
+    const step = PROJECTILE_SPEED * dt;
+    if (d <= UNIT_R || step >= d) { dealHit(p.src, p.tgt); p.done = true; continue; }
+    p.x += (dx / d) * step; p.y += (dy / d) * step;
+    p.angle = Math.atan2(dy, dx);
+  }
+  projectiles = projectiles.filter(p => !p.done);
+
+  const aliveSide = [0, 1].map(s => units.some(u => u.side === s && alive(u)));
+  if (!aliveSide[0] || !aliveSide[1]) {
+    endRound(aliveSide[0] ? 0 : 1);
+  } else if (elapsed >= TIME_LIMIT) {
+    const score = s => units.filter(u => u.side === s).reduce((t, u) => t + hpPct(u), 0);
+    const a = score(0), b = score(1);
+    endRound(a === b ? (Math.random() < 0.5 ? 0 : 1) : a > b ? 0 : 1, 'on time (HP %)');
+  }
+}
+
+// ---------- render ----------
+function draw() {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#000';
+  ctx.stroke();
+
+  ctx.fillStyle = '#111';
+  ctx.font = '13px system-ui';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Round ${round} · ${elapsed.toFixed(1)}s`, 10, 20);
+  if (winner === null && elapsed > SUDDEN_DEATH_AT) {
+    ctx.fillStyle = '#c0392b';
+    ctx.fillText(`SUDDEN DEATH x${dmgMult().toFixed(1)} dmg, ½ heals`, 10, 38);
+  }
+
+  for (const b of beams) {
+    ctx.globalAlpha = 1 - b.t / 0.35;
+    ctx.strokeStyle = FX_COLORS.heal;
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(b.a.x, b.a.y); ctx.lineTo(b.b.x, b.b.y); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  for (const u of units.filter(u => !alive(u))) drawDead(u);
+  for (const u of units.filter(alive)) drawUnit(u);
+
+  for (const p of projectiles) {
+    ctx.save();
+    ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0);
+    if (p.kind === 'orb') {
+      ctx.fillStyle = FX_COLORS.mag; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.strokeStyle = FX_COLORS.phys; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(4, 0); ctx.stroke();
+      ctx.fillStyle = FX_COLORS.phys;
+      ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(1, -3); ctx.lineTo(1, 3); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.font = 'bold 14px system-ui';
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  for (const f of floaters) {
+    ctx.globalAlpha = 1 - f.t / 0.9;
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+    ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+
+  if (winner !== null) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(0, H / 2 - 40, W, 80);
+    ctx.fillStyle = SIDE_COLORS[winner];
+    ctx.font = 'bold 30px system-ui';
+    ctx.fillText(`${teams[winner].name} win!`, W / 2, H / 2 + 2);
+    ctx.font = '14px system-ui';
+    ctx.fillStyle = '#333';
+    ctx.fillText('New challenger approaching…', W / 2, H / 2 + 26);
+  }
+  ctx.textAlign = 'start';
+}
+
+// Pre-render each class x side sprite once into a 12x12 offscreen canvas.
+const spriteCache = {};
+function spriteFor(cls, side) {
+  const key = cls + side;
+  if (spriteCache[key]) return spriteCache[key];
+  const rows = SPRITES[cls];
+  const c = document.createElement('canvas');
+  c.width = rows[0].length; c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.') return;
+    g.fillStyle = ch === 'T' ? SIDE_COLORS[side] : SPRITE_PALETTE[ch];
+    g.fillRect(x, y, 1, 1);
+  }));
+  return (spriteCache[key] = c);
+}
+
+function drawUnit(u) {
+
+  if (u.stats.tauntRadius) {
+    ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.stats.tauntRadius, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (u.swing > 0) {
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(u.x, u.y, UNIT_R + 6, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  const img = spriteFor(u.cls, u.side);
+  const w = img.width * SPRITE_SCALE * SPRITE_WIDTH_SCALE, h = img.height * SPRITE_SCALE;
+  if (u.target) u.facing = u.target.x < u.x ? -1 : 1;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(u.x, u.y);
+  ctx.scale(u.facing, 1);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  ctx.textAlign = 'center';
+
+  const bw = 32, bh = 4, bx = u.x - bw / 2, by = u.y - UNIT_R - 10;
+  ctx.fillStyle = '#ddd'; ctx.fillRect(bx, by, bw, bh);
+  const pct = hpPct(u);
+  ctx.fillStyle = pct > 0.5 ? '#2ecc71' : pct > 0.25 ? '#f1c40f' : '#e74c3c';
+  ctx.fillRect(bx, by, bw * pct, bh);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
+
+  ctx.fillStyle = '#111';
+  ctx.font = '11px system-ui';
+  ctx.fillText(u.name, u.x, u.y + UNIT_R + 13);
+}
+
+function drawDead(u) {
+  ctx.globalAlpha = 0.35;
+  ctx.strokeStyle = '#666'; ctx.lineWidth = 3;
+  const s = 8;
+  ctx.beginPath();
+  ctx.moveTo(u.x - s, u.y - s); ctx.lineTo(u.x + s, u.y + s);
+  ctx.moveTo(u.x + s, u.y - s); ctx.lineTo(u.x - s, u.y + s);
+  ctx.stroke();
+  ctx.fillStyle = '#666'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText(u.name, u.x, u.y + UNIT_R + 13);
+  ctx.globalAlpha = 1;
+}
+
+// ---------- loop & controls ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!paused) for (let i = 0; i < timeScale; i++) update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+document.getElementById('new').onclick = newGame;
+document.getElementById('clear').onclick = () => {
+  boards = { leaders: [], losers: [] };
+  saveBoards();
+  renderBoards();
+};
+document.getElementById('pause').onclick = e => {
+  paused = !paused;
+  e.target.textContent = paused ? 'Resume' : 'Pause';
+};
+document.querySelectorAll('.speed').forEach(btn => {
+  btn.onclick = () => {
+    timeScale = +btn.dataset.s;
+    document.querySelectorAll('.speed').forEach(b => b.classList.toggle('on', b === btn));
+  };
+});
+
+loadBoards();
+newGame();
+requestAnimationFrame(frame);

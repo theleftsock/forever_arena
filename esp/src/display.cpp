@@ -1,0 +1,244 @@
+// Renders the arena on the 240x240 ST7789.
+// The ESP8266 does not have RAM for a full 240x240 frame buffer (115 KB), so each frame is drawn
+// in horizontal strips: the whole scene is drawn into a 240 x STRIP_H sprite with a y offset,
+// pushed to the screen, then the next strip. This avoids flicker without a full buffer.
+#include "display.h"
+#include <TFT_eSPI.h>
+#include "config.h"
+#include "game.h"
+#include "sprites.h"
+
+static TFT_eSPI tft;
+static TFT_eSprite strip(&tft);
+static int stripH = 24;
+
+// Screen geometry: status text in the top 18 px, arena circle below.
+static const int SCX = 120, SCY = 129, SR = 109;
+static const float K = SR / ARENA_R;   // world px -> screen px
+
+static constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
+  return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+}
+static const uint16_t C_WHITE = 0xFFFF, C_BLACK = 0x0000;
+static const uint16_t C_SIDE[2] = { rgb(42, 157, 75), rgb(192, 57, 43) };
+static const uint16_t C_FX[4]   = { rgb(31, 111, 224), rgb(230, 184, 0), rgb(230, 184, 0), rgb(136, 136, 136) };
+static const uint16_t C_GRAY = rgb(136, 136, 136), C_LIGHT = rgb(200, 200, 200), C_BARBG = rgb(221, 221, 221);
+static const uint16_t C_HP_OK = rgb(46, 204, 113), C_HP_MID = rgb(241, 196, 15), C_HP_LOW = rgb(231, 76, 60);
+
+static uint16_t paletteColor(char ch, uint8_t side) {
+  switch (ch) {
+    case 'K': return C_BLACK;
+    case 'S': return rgb(241, 194, 125);   // skin
+    case 'G': return rgb(140, 150, 160);   // steel
+    case 'B': return rgb(122, 74, 33);     // wood / leather
+    case 'Y': return rgb(230, 184, 0);     // gold / magic
+    case 'W': return C_WHITE;              // cloth
+    case 'H': return rgb(59, 42, 26);      // hair
+    case 'T': return C_SIDE[side];
+  }
+  return C_WHITE;
+}
+
+static inline int sx(float x) { return SCX + (int)lroundf((x - ARENA_X) * K); }
+static inline int sy(float y) { return SCY + (int)lroundf((y - ARENA_Y) * K); }
+
+void displayBacklight(uint8_t pct) {
+  pinMode(PIN_BACKLIGHT, OUTPUT);
+  analogWriteRange(100);
+  analogWrite(PIN_BACKLIGHT, BACKLIGHT_ACTIVE_LOW ? 100 - pct : pct);
+}
+
+TFT_eSPI& displayTft() { return tft; }
+void displayReleaseStrip() { strip.deleteSprite(); }
+void displayAcquireStrip() {
+  if (strip.created()) return;
+  stripH = 24;
+  if (!strip.createSprite(240, stripH)) { stripH = 8; strip.createSprite(240, stripH); }
+}
+
+void displayBegin() {
+  tft.init();
+  tft.setRotation(0);
+  tft.fillScreen(C_WHITE);
+  displayBacklight(100);
+  strip.setColorDepth(16);
+  if (!strip.createSprite(240, stripH)) { stripH = 8; strip.createSprite(240, stripH); }
+}
+
+void displayMessage(const char* title, const char* l1, const char* l2, const char* l3, const char* l4) {
+  tft.fillScreen(C_WHITE);
+  tft.drawCircle(SCX, SCY, SR, C_BLACK);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(C_BLACK, C_WHITE);
+  tft.setTextFont(1);
+  tft.setTextSize(2);
+  tft.drawString(title, 120, 80);
+  tft.setTextSize(1);
+  const char* lines[4] = { l1, l2, l3, l4 };
+  for (int i = 0; i < 4; i++) if (lines[i]) tft.drawString(lines[i], 120, 112 + i * 16);
+}
+
+void displayProgress(const char* title, int pct) {
+  static int lastPct = -1;
+  if (pct == lastPct) return;
+  if (pct < lastPct || lastPct < 0) {
+    tft.fillScreen(C_WHITE);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(C_BLACK, C_WHITE);
+    tft.setTextFont(1); tft.setTextSize(2);
+    tft.drawString(title, 120, 100);
+    tft.drawRect(30, 125, 180, 14, C_BLACK);
+  }
+  lastPct = pct;
+  tft.fillRect(32, 127, 176 * pct / 100, 10, C_FX[0]);
+  char buf[8]; snprintf(buf, sizeof buf, "%d%%", pct);
+  tft.setTextSize(1);
+  tft.drawString(buf, 120, 155);
+}
+
+// ---------- scene drawing into the current strip (y offset oy) ----------
+static int oy;
+static inline bool rowsHit(int y0, int y1) { return y1 >= oy && y0 < oy + stripH; }
+
+static void textOutlined(const char* s, int x, int y, uint16_t c) {
+  strip.setTextColor(C_BLACK);
+  strip.drawString(s, x - 1, y - oy); strip.drawString(s, x + 1, y - oy);
+  strip.drawString(s, x, y - 1 - oy); strip.drawString(s, x, y + 1 - oy);
+  strip.setTextColor(c);
+  strip.drawString(s, x, y - oy);
+}
+
+static const char* shortName(const char* teamName) {
+  return strncmp(teamName, "The ", 4) == 0 ? teamName + 4 : teamName;
+}
+
+static void drawStatus(bool paused, int speed) {
+  if (!rowsHit(0, 18)) return;
+  char buf[32];
+  strip.setTextFont(1); strip.setTextSize(1);
+  strip.setTextDatum(TL_DATUM);
+  snprintf(buf, sizeof buf, "%s %uW", shortName(teams[0].name), teams[0].wins);
+  strip.setTextColor(C_SIDE[0]); strip.drawString(buf, 2, 1 - oy);
+  strip.setTextDatum(TR_DATUM);
+  strip.setTextColor(C_SIDE[1]); strip.drawString(shortName(teams[1].name), 238, 1 - oy);
+
+  strip.setTextDatum(TL_DATUM);
+  snprintf(buf, sizeof buf, "R%lu %.0fs", (unsigned long)roundNo, elapsed);
+  strip.setTextColor(C_BLACK); strip.drawString(buf, 2, 10 - oy);
+  strip.setTextDatum(TR_DATUM);
+  if (paused) { strip.setTextColor(C_BLACK); strip.drawString("PAUSED", 238, 10 - oy); }
+  else if (winner < 0 && elapsed > SUDDEN_DEATH_AT) {
+    snprintf(buf, sizeof buf, "SUDDEN x%.1f", dmgMult());
+    strip.setTextColor(C_SIDE[1]); strip.drawString(buf, 238, 10 - oy);
+  } else if (speed > 1) {
+    snprintf(buf, sizeof buf, "x%d", speed);
+    strip.setTextColor(C_BLACK); strip.drawString(buf, 238, 10 - oy);
+  }
+}
+
+static void drawUnit(const Unit& u) {
+  int x = sx(u.x), y = sy(u.y);
+  if (!rowsHit(y - 12, y + 9)) return;
+
+  if (!u.alive()) {
+    strip.drawLine(x - 3, y - 3 - oy, x + 3, y + 3 - oy, C_GRAY);
+    strip.drawLine(x + 3, y - 3 - oy, x - 3, y + 3 - oy, C_GRAY);
+    return;
+  }
+  if (u.swing > 0) strip.drawCircle(x, y - oy, 9, C_BLACK);
+
+  const char* const* rows = SPRITES[u.cls];
+  for (int r = 0; r < 12; r++) {
+    int py = y - 6 + r;
+    if (py < oy || py >= oy + stripH) continue;
+    for (int c = 0; c < 12; c++) {
+      char ch = rows[r][u.facing < 0 ? 11 - c : c];
+      if (ch != '.') strip.drawPixel(x - 6 + c, py - oy, paletteColor(ch, u.side));
+    }
+  }
+  // HP bar
+  float pct = hpPct(u);
+  int bx = x - 6, by = y - 10;
+  strip.fillRect(bx, by - oy, 12, 2, C_BARBG);
+  strip.fillRect(bx, by - oy, (int)ceilf(12 * pct), 2, pct > 0.5f ? C_HP_OK : pct > 0.25f ? C_HP_MID : C_HP_LOW);
+}
+
+static void drawScene(const char* footer, bool paused, int speed) {
+  strip.fillSprite(C_WHITE);
+  drawStatus(paused, speed);
+
+  // arena
+  if (rowsHit(SCY - SR, SCY + SR)) {
+    strip.drawCircle(SCX, SCY - oy, SR, C_BLACK);
+    strip.drawCircle(SCX, SCY - oy, SR - 1, C_BLACK);
+  }
+
+  // tank taunt rings (dotted)
+  for (int i = 0; i < nUnits; i++) {
+    const Unit& u = units[i];
+    if (!u.alive() || u.st[ST_TAUNT] <= 0) continue;
+    int r = (int)(u.st[ST_TAUNT] * K), x = sx(u.x), y = sy(u.y);
+    if (!rowsHit(y - r, y + r)) continue;
+    for (int a = 0; a < 360; a += 8) {
+      float rad = a * DEG_TO_RAD;
+      strip.drawPixel(x + (int)(cosf(rad) * r), y + (int)(sinf(rad) * r) - oy, C_LIGHT);
+    }
+  }
+
+  // heal beams
+  for (const auto& b : beams) {
+    if (!b.active) continue;
+    int x0 = sx(units[b.a].x), y0 = sy(units[b.a].y), x1 = sx(units[b.b].x), y1 = sy(units[b.b].y);
+    if (!rowsHit(min(y0, y1) - 1, max(y0, y1) + 1)) continue;
+    strip.drawLine(x0, y0 - oy, x1, y1 - oy, C_FX[FX_HEAL]);
+    strip.drawLine(x0, y0 + 1 - oy, x1, y1 + 1 - oy, C_FX[FX_HEAL]);
+  }
+
+  for (int i = 0; i < nUnits; i++) if (!units[i].alive()) drawUnit(units[i]);
+  for (int i = 0; i < nUnits; i++) if (units[i].alive()) drawUnit(units[i]);
+
+  // projectiles
+  for (const auto& p : projs) {
+    if (!p.active) continue;
+    int x = sx(p.x), y = sy(p.y);
+    if (!rowsHit(y - 4, y + 4)) continue;
+    if (p.kind == P_ORB) {
+      strip.fillCircle(x, y - oy, 2, C_BLACK);
+      strip.fillCircle(x, y - oy, 1, C_FX[FX_MAG]);
+    } else {
+      float c = cosf(p.angle), s = sinf(p.angle);
+      strip.drawLine(x - (int)(c * 4), y - (int)(s * 4) - oy, x + (int)(c * 3), y + (int)(s * 3) - oy, C_FX[FX_PHYS]);
+    }
+  }
+
+  // floating numbers
+  strip.setTextFont(1); strip.setTextSize(1); strip.setTextDatum(BC_DATUM);
+  for (const auto& f : floaters) {
+    if (!f.active) continue;
+    int x = sx(f.x), y = sy(f.y) - 4;
+    if (!rowsHit(y - 9, y + 1)) continue;
+    textOutlined(f.text, x, y, C_FX[f.color]);
+  }
+
+  // winner banner
+  if (winner >= 0 && rowsHit(SCY - 24, SCY + 24)) {
+    strip.fillRect(0, SCY - 24 - oy, 240, 48, C_WHITE);
+    strip.setTextDatum(MC_DATUM);
+    strip.setTextSize(2);
+    strip.setTextColor(C_SIDE[winner]);
+    strip.drawString(shortName(teams[winner].name), 120, SCY - 12 - oy);
+    strip.setTextSize(1);
+    strip.setTextColor(C_BLACK);
+    strip.drawString("win! New challenger...", 120, SCY + 6 - oy);
+    if (footer) strip.drawString(footer, 120, SCY + 17 - oy);
+  }
+}
+
+void displayFrame(const char* footer, bool paused, int speed) {
+  if (!strip.created()) return;
+  for (oy = 0; oy < 240; oy += stripH) {
+    drawScene(footer, paused, speed);
+    strip.pushSprite(0, oy);
+    yield();
+  }
+}

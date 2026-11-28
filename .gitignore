@@ -1,0 +1,23 @@
+# Local environment, recreated by `sh tools/setup.sh` (see tools/SETUP.md)
+tools/.venv/
+tools/.platformio/
+esp/.pio/
+
+# Test binaries and output, recreated by running the tools
+tools/native/sim
+tools/imgtest/imgtest
+tools/imgtest/*.o
+tools/imgtest/*.png
+tools/sprites/*.png
+
+# Rebuild check copies
+.rebuild-test/
+
+# Stock GeekMagic firmware: GeekMagic's software, download it instead (see geektv/README.md)
+geektv/*
+!geektv/README.md
+
+# OS / editor
+.DS_Store
+.vscode/
+*.swp
