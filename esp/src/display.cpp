@@ -34,6 +34,8 @@ static uint16_t paletteColor(char ch, uint8_t side) {
     case 'Y': return rgb(230, 184, 0);     // gold / magic
     case 'W': return C_WHITE;              // cloth
     case 'H': return rgb(59, 42, 26);      // hair
+    case 'O': return rgb(243, 156, 18);    // fire / orange
+    case 'R': return rgb(231, 76, 60);     // fire / red eyes
     case 'T': return C_SIDE[side];
   }
   return C_WHITE;
@@ -136,31 +138,37 @@ static void drawStatus(bool paused, int speed) {
   }
 }
 
+// Sprites are 12x12 cells at 1 px per cell; monsters are scaled by u.size (MONSTER_SIZE) with
+// nearest-neighbor sampling, so a monster is ~22x22 px.
 static void drawUnit(const Unit& u) {
   int x = sx(u.x), y = sy(u.y);
-  if (!rowsHit(y - 12, y + 9)) return;
+  int n = (int)lroundf(12 * u.size), h0 = n / 2;   // drawn size in screen px
+  if (!rowsHit(y - h0 - 4, y + h0 + 3)) return;
 
   if (!u.alive()) {
-    strip.drawLine(x - 3, y - 3 - oy, x + 3, y + 3 - oy, C_GRAY);
-    strip.drawLine(x + 3, y - 3 - oy, x - 3, y + 3 - oy, C_GRAY);
+    int d = (int)lroundf(3 * u.size);
+    strip.drawLine(x - d, y - d - oy, x + d, y + d - oy, C_GRAY);
+    strip.drawLine(x + d, y - d - oy, x - d, y + d - oy, C_GRAY);
     return;
   }
-  if (u.swing > 0) strip.drawCircle(x, y - oy, 9, C_BLACK);
+  if (u.swing > 0) strip.drawCircle(x, y - oy, (int)lroundf(9 * u.size), C_FX[FX_PHYS]);
 
-  const char* const* rows = SPRITES[u.cls];
-  for (int r = 0; r < 12; r++) {
-    int py = y - 6 + r;
+  const char (*rows)[13] = SPRITE_DATA[SPRITE_FIRST[u.cls] + teams[u.side].m[u.member].sprite];
+  for (int r = 0; r < n; r++) {
+    int py = y - h0 + r;
     if (py < oy || py >= oy + stripH) continue;
-    for (int c = 0; c < 12; c++) {
-      char ch = rows[r][u.facing < 0 ? 11 - c : c];
-      if (ch != '.') strip.drawPixel(x - 6 + c, py - oy, paletteColor(ch, u.side));
+    int cr = r * 12 / n;
+    for (int c = 0; c < n; c++) {
+      int cc = c * 12 / n;
+      char ch = (char)pgm_read_byte(&rows[cr][u.facing < 0 ? 11 - cc : cc]);
+      if (ch != '.') strip.drawPixel(x - h0 + c, py - oy, paletteColor(ch, u.side));
     }
   }
   // HP bar
   float pct = hpPct(u);
-  int bx = x - 6, by = y - 10;
-  strip.fillRect(bx, by - oy, 12, 2, C_BARBG);
-  strip.fillRect(bx, by - oy, (int)ceilf(12 * pct), 2, pct > 0.5f ? C_HP_OK : pct > 0.25f ? C_HP_MID : C_HP_LOW);
+  int bx = x - h0, by = y - h0 - 4;
+  strip.fillRect(bx, by - oy, n, 2, C_BARBG);
+  strip.fillRect(bx, by - oy, (int)ceilf(n * pct), 2, pct > 0.5f ? C_HP_OK : pct > 0.25f ? C_HP_MID : C_HP_LOW);
 }
 
 static void drawScene(const char* footer, bool paused, int speed) {

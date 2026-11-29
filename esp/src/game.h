@@ -8,7 +8,7 @@ constexpr float ARENA_X = 320, ARENA_Y = 320, ARENA_R = 296;
 constexpr float UNIT_R = 12;
 constexpr float PROJECTILE_SPEED = 340;
 constexpr float SUDDEN_DEATH_AT = 45;   // s: damage ramps +4%/s, healing halved
-constexpr float TIME_LIMIT = 120;       // s: higher summed HP % wins
+constexpr float TIME_LIMIT = 120;       // s: higher average HP % wins
 constexpr float INTERMISSION = 2.5f;    // s between rounds
 
 constexpr int MAX_UNITS = 4;
@@ -24,14 +24,17 @@ enum FxColor : uint8_t { FX_PHYS, FX_MAG, FX_HEAL, FX_MISS };
 struct Member {
   char name[10];
   uint8_t cls;
+  uint8_t sprite;              // design index 0..SPRITE_DESIGNS[cls]-1 (0 = design A)
   uint8_t attrs[ATTR_COUNT];
-  uint8_t items[SLOT_COUNT];   // index into ITEMS, ordered armor, item, weapon
+  uint8_t items[SLOT_COUNT];   // index into ITEMS, ordered armor, item, weapon; NO_ITEM for monsters
 };
+constexpr uint8_t NO_ITEM = 0xFF;
 
 struct Team {
   uint32_t id;
   char name[24];
   uint16_t wins;
+  uint8_t n;                   // members: 2 for a team, 1 for a solo monster
   Member m[2];
 };
 
@@ -39,6 +42,7 @@ struct Unit {
   uint8_t side, cls, member;
   float st[ST_COUNT];
   float hp, x, y, cd, healTimer, swing;
+  float size, r;       // draw/collision scale (MONSTER_SIZE for monsters) and radius = UNIT_R * size
   int8_t target;       // unit index or -1
   int8_t strafeDir;
   int8_t facing;       // 1 right, -1 left

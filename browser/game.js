@@ -27,6 +27,11 @@ const enemiesOf = u => units.filter(o => o.side !== u.side && alive(o));
 const alliesOf = u => units.filter(o => o.side === u.side && alive(o));
 const nearest = (u, list) => list.reduce((best, o) => (!best || dist(u, o) < dist(u, best) ? o : best), null);
 const hpPct = u => u.hp / u.stats.maxHp;
+// Per-unit size: monsters are MONSTER_SIZE x bigger. Ranges are measured as if both were hero-sized,
+// i.e. center distance minus the extra radius of each unit.
+const radius = u => u.r || UNIT_R;
+const extra = (u, t) => radius(u) - UNIT_R + radius(t) - UNIT_R;
+const reach = (u, t) => dist(u, t) - extra(u, t);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dmgMult = () => (elapsed > SUDDEN_DEATH_AT ? 1 + (elapsed - SUDDEN_DEATH_AT) * 0.04 : 1);
 const healMult = () => (elapsed > SUDDEN_DEATH_AT ? 0.5 : 1);
@@ -44,20 +49,38 @@ function randomAttrs() {
 const itemsFor = (cls, slot) =>
   Object.keys(ITEMS).filter(id => ITEMS[id].slot === slot && ITEMS[id].classes.includes(cls));
 
+// Sprite design keys for a class: 'A' = SPRITES[cls], others from SPRITE_VARIANTS (sprite-variants.js, optional).
+const spriteKeys = cls =>
+  ['A', ...Object.keys((typeof SPRITE_VARIANTS !== 'undefined' && SPRITE_VARIANTS[cls]) || {})];
+const spriteRows = (cls, key) =>
+  (key !== 'A' && typeof SPRITE_VARIANTS !== 'undefined' && SPRITE_VARIANTS[cls]?.[key]) ||
+  SPRITES[cls] || SPRITE_MONSTERS[cls];
+
 function randomMember() {
-  const cls = pick(Object.keys(CLASSES));
+  const cls = pick(HERO_CLASSES);
   return {
     name: pick(NAME_START) + pick(NAME_END),
     cls,
+    sprite: pick(spriteKeys(cls)),
     attrs: randomAttrs(),
     items: SLOTS.map(slot => pick(itemsFor(cls, slot))),
   };
+}
+
+function randomMonster() {
+  const cls = pick(MONSTER_CLASSES);
+  const name = pick(NAME_START) + pick(NAME_END);
+  return { id: uid(), name: `${name} the ${CLASSES[cls].label}`, wins: 0, monster: true,
+           members: [{ name, cls, sprite: 'A', attrs: randomAttrs(), items: [] }] };
 }
 
 function randomTeam() {
   return { id: uid(), name: `The ${pick(TEAM_ADJ)} ${pick(TEAM_NOUN)}`, wins: 0,
            members: [randomMember(), randomMember()] };
 }
+
+// New challenger: a solo monster MONSTER_CHANCE of the time, otherwise a team of two.
+const randomChallenger = () => (Math.random() < MONSTER_CHANCE ? randomMonster() : randomTeam());
 
 function buildStats(m) {
   const s = { ...CLASSES[m.cls].base, hit: BASE_HIT };
@@ -97,7 +120,7 @@ function moveAway(u, from, dt, speedMult = 1) {
 
 // ---------- combat ----------
 function floater(t, text, color, dx = 0) {
-  floaters.push({ x: t.x + dx, y: t.y - UNIT_R, text, color, t: 0 });
+  floaters.push({ x: t.x + dx, y: t.y - radius(t), text, color, t: 0 });
 }
 
 // One attack = one hit roll, then a physical and/or magic component based on class scaling.
@@ -151,7 +174,7 @@ function pickTarget(u) {
 function approachAndStrike(u, t, dt) {
   if (!t) return;
   u.target = t;
-  if (dist(u, t) > u.stats.range) moveToward(u, t.x, t.y, dt, u.stats.range * 0.9);
+  if (reach(u, t) > u.stats.range) moveToward(u, t.x, t.y, dt, u.stats.range * 0.9 + extra(u, t));
   else if (u.cd <= 0) meleeAttack(u, t);
 }
 
@@ -178,9 +201,9 @@ const BEHAVIORS = {
     const t = pickTarget(u);
     if (!t) return;
     u.target = t;
-    const d = dist(u, t);
+    const d = reach(u, t);
     if (d < u.stats.preferredDist * 0.75) moveAway(u, t, dt, u.stats.kiteSpeedMult); // backpedal is slower
-    else if (d > u.stats.range) moveToward(u, t.x, t.y, dt, u.stats.range * 0.9);
+    else if (d > u.stats.range) moveToward(u, t.x, t.y, dt, u.stats.range * 0.9 + extra(u, t));
     if (d <= u.stats.range && u.cd <= 0) rangedAttack(u, t);
   },
 
@@ -200,12 +223,12 @@ const BEHAVIORS = {
         const dx = buddy.x - threat.x, dy = buddy.y - threat.y;
         const d = Math.hypot(dx, dy) || 1;
         moveToward(u, buddy.x + (dx / d) * 70, buddy.y + (dy / d) * 70, dt, 4);
-      } else if (threat && dist(u, threat) > u.stats.range) {
+      } else if (threat && reach(u, threat) > u.stats.range) {
         // no one to support: go fight
-        moveToward(u, threat.x, threat.y, dt, u.stats.range * 0.9);
+        moveToward(u, threat.x, threat.y, dt, u.stats.range * 0.9 + extra(u, threat));
       }
     }
-    if (threat && dist(u, threat) <= u.stats.range && u.cd <= 0) meleeAttack(u, threat);
+    if (threat && reach(u, threat) <= u.stats.range && u.cd <= 0) meleeAttack(u, threat);
   },
 };
 
@@ -217,7 +240,7 @@ function separate() {
       const a = live[i], b = live[j];
       const dx = b.x - a.x, dy = b.y - a.y;
       const d = Math.hypot(dx, dy) || 0.01;
-      const overlap = UNIT_R * 2 - d;
+      const overlap = radius(a) + radius(b) - d;
       if (overlap > 0) {
         const px = (dx / d) * overlap / 2, py = (dy / d) * overlap / 2;
         a.x -= px; a.y -= py; b.x += px; b.y += py;
@@ -229,7 +252,7 @@ function separate() {
 function clampToArena(u) {
   const dx = u.x - ARENA.x, dy = u.y - ARENA.y;
   const d = Math.hypot(dx, dy);
-  const max = ARENA.r - UNIT_R - 2;
+  const max = ARENA.r - radius(u) - 2;
   if (d > max) {
     u.x = ARENA.x + (dx / d) * max;
     u.y = ARENA.y + (dy / d) * max;
@@ -238,7 +261,7 @@ function clampToArena(u) {
 
 // ---------- rounds & boards ----------
 function newGame() {
-  teams = [randomTeam(), randomTeam()];
+  teams = [randomTeam(), randomChallenger()];
   startRound();
 }
 
@@ -250,11 +273,12 @@ function startRound() {
     const dir = side === 0 ? -1 : 1;
     team.members.forEach((m, i) => {
       const stats = buildStats(m);
+      const size = CLASSES[m.cls].monster ? MONSTER_SIZE : 1;
       const front = ['melee', 'tank'].includes(CLASSES[m.cls].behavior);
       units.push({
-        name: m.name, cls: m.cls, side, stats, hp: stats.maxHp,
+        name: m.name, cls: m.cls, sprite: m.sprite, side, stats, hp: stats.maxHp, size, r: UNIT_R * size,
         x: ARENA.x + dir * ARENA.r * (front ? 0.45 : 0.75),
-        y: ARENA.y + (i === 0 ? -40 : 40),
+        y: ARENA.y + (team.members.length === 1 ? 0 : i === 0 ? -40 : 40),
         cd: rand(0, 0.5), healTimer: 0, swing: 0, target: null,
         strafeDir: Math.random() < 0.5 ? 1 : -1,
         facing: side === 0 ? 1 : -1,
@@ -319,7 +343,7 @@ function renderRoster() {
           `PHY ${+s.phys.toFixed(1)} MAG ${+s.mag.toFixed(1)} HIT ${Math.round(s.hit * 100)}% RNG ${s.range} CD ${+s.attackCd.toFixed(2)}s`;
         return `<div class="unit" style="border-color:${SIDE_COLORS[side]}">
           <h3>${esc(m.name)} — ${CLASSES[m.cls].label}</h3>
-          <div class="sub">${m.items.map(id => `${ITEMS[id].slot}: ${ITEMS[id].name}`).join(' · ')}<br>points: ${pts}</div>
+          <div class="sub">${m.items.map(id => `${ITEMS[id].slot}: ${ITEMS[id].name}`).join(' · ') || 'monster: no items'}<br>points: ${pts}</div>
           <div class="stats">${derived}</div>
         </div>`;
       }).join('')}
@@ -347,7 +371,7 @@ function update(dt) {
     intermission -= dt;
     if (intermission <= 0) {
       // winners stay as champion; a fresh random team challenges them
-      teams = [teams[winner], randomTeam()];
+      teams = [teams[winner], randomChallenger()];
       startRound();
     }
     return;
@@ -367,7 +391,7 @@ function update(dt) {
     const dx = p.tgt.x - p.x, dy = p.tgt.y - p.y;
     const d = Math.hypot(dx, dy);
     const step = PROJECTILE_SPEED * dt;
-    if (d <= UNIT_R || step >= d) { dealHit(p.src, p.tgt); p.done = true; continue; }
+    if (d <= radius(p.tgt) || step >= d) { dealHit(p.src, p.tgt); p.done = true; continue; }
     p.x += (dx / d) * step; p.y += (dy / d) * step;
     p.angle = Math.atan2(dy, dx);
   }
@@ -377,7 +401,8 @@ function update(dt) {
   if (!aliveSide[0] || !aliveSide[1]) {
     endRound(aliveSide[0] ? 0 : 1);
   } else if (elapsed >= TIME_LIMIT) {
-    const score = s => units.filter(u => u.side === s).reduce((t, u) => t + hpPct(u), 0);
+    // average HP % so a solo monster and a team of two compare fairly
+    const score = s => { const us = units.filter(u => u.side === s); return us.reduce((t, u) => t + hpPct(u), 0) / us.length; };
     const a = score(0), b = score(1);
     endRound(a === b ? (Math.random() < 0.5 ? 0 : 1) : a > b ? 0 : 1, 'on time (HP %)');
   }
@@ -454,12 +479,12 @@ function draw() {
   ctx.textAlign = 'start';
 }
 
-// Pre-render each class x side sprite once into a 12x12 offscreen canvas.
+// Pre-render each class x design x side sprite once into a 12x12 offscreen canvas.
 const spriteCache = {};
-function spriteFor(cls, side) {
-  const key = cls + side;
+function spriteFor(cls, sprite, side) {
+  const key = cls + '|' + sprite + '|' + side;
   if (spriteCache[key]) return spriteCache[key];
-  const rows = SPRITES[cls];
+  const rows = spriteRows(cls, sprite);
   const c = document.createElement('canvas');
   c.width = rows[0].length; c.height = rows.length;
   const g = c.getContext('2d');
@@ -481,12 +506,13 @@ function drawUnit(u) {
   }
 
   if (u.swing > 0) {
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(u.x, u.y, UNIT_R + 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = FX_COLORS.phys; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(u.x, u.y, radius(u) + 6, 0, Math.PI * 2); ctx.stroke();
   }
 
-  const img = spriteFor(u.cls, u.side);
-  const w = img.width * SPRITE_SCALE * SPRITE_WIDTH_SCALE, h = img.height * SPRITE_SCALE;
+  const img = spriteFor(u.cls, u.sprite || 'A', u.side);
+  const size = u.size || 1;
+  const w = img.width * SPRITE_SCALE * SPRITE_WIDTH_SCALE * size, h = img.height * SPRITE_SCALE * size;
   if (u.target) u.facing = u.target.x < u.x ? -1 : 1;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -496,7 +522,7 @@ function drawUnit(u) {
   ctx.restore();
   ctx.textAlign = 'center';
 
-  const bw = 32, bh = 4, bx = u.x - bw / 2, by = u.y - UNIT_R - 10;
+  const bw = 32 * size, bh = 4, bx = u.x - bw / 2, by = u.y - radius(u) - 10;
   ctx.fillStyle = '#ddd'; ctx.fillRect(bx, by, bw, bh);
   const pct = hpPct(u);
   ctx.fillStyle = pct > 0.5 ? '#2ecc71' : pct > 0.25 ? '#f1c40f' : '#e74c3c';
@@ -505,19 +531,19 @@ function drawUnit(u) {
 
   ctx.fillStyle = '#111';
   ctx.font = '11px system-ui';
-  ctx.fillText(u.name, u.x, u.y + UNIT_R + 13);
+  ctx.fillText(u.name, u.x, u.y + radius(u) + 13);
 }
 
 function drawDead(u) {
   ctx.globalAlpha = 0.35;
   ctx.strokeStyle = '#666'; ctx.lineWidth = 3;
-  const s = 8;
+  const s = 8 * (u.size || 1);
   ctx.beginPath();
   ctx.moveTo(u.x - s, u.y - s); ctx.lineTo(u.x + s, u.y + s);
   ctx.moveTo(u.x + s, u.y - s); ctx.lineTo(u.x - s, u.y + s);
   ctx.stroke();
   ctx.fillStyle = '#666'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
-  ctx.fillText(u.name, u.x, u.y + UNIT_R + 13);
+  ctx.fillText(u.name, u.x, u.y + radius(u) + 13);
   ctx.globalAlpha = 1;
 }
 

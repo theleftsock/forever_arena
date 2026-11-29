@@ -24,7 +24,7 @@
 <body>
 <h1>Sprite Gallery</h1>
 <p class="note">
-  A (dark border) is the in-game sprite; B–D are alternates from <code>sprite-variants.js</code>.
+  A (dark border) is the in-game sprite; B–D are alternates from <code>sprite-variants.js</code>; the arena gives each new character one of A–D at random. Monsters (solo challengers) are at the bottom.
   The large view is drawn with the game's own drawing steps (sprite 19.2×24 px, HP bar, name) at in-game pixels,
   then enlarged without smoothing, so it shows exactly what the arena canvas contains. Small views: actual browser size and SmallTV Ultra (ESP) size.
   <a href="index.html">Home</a> · <a href="arena.html">Arena</a>
@@ -45,14 +45,15 @@ const SIDE_COLORS = ['#2a9d4b', '#c0392b'];
 const UNIT_R = 12;
 const CLASSES = ['warrior', 'tank', 'archer', 'mage', 'healer'];
 
-function fits(rows) {                      // cell center within 5.75 cells of grid center
+function outside(rows) {                   // filled cells whose center is past 5.75 cells from grid center
+  let n = 0;
   for (let r = 0; r < rows.length; r++)
     for (let c = 0; c < rows[r].length; c++) {
       if (rows[r][c] === '.') continue;
       const dx = c + 0.5 - 6, dy = r + 0.5 - 6;
-      if (dx * dx + dy * dy > 5.75 * 5.75) return false;
+      if (dx * dx + dy * dy > 5.75 * 5.75) n++;
     }
-  return true;
+  return n;
 }
 
 // 12x12 source image, same as spriteFor() in game.js
@@ -69,13 +70,14 @@ function spriteImg(rows, side) {
 }
 
 // Same steps as drawUnit() in game.js, at in-game pixel size.
-function drawUnit(ctx, rows, side, x, y, facing, opts) {
+function drawUnit(ctx, rows, side, x, y, facing, opts, size = 1) {
+  const r = UNIT_R * size;
   if (opts.guide) {
     ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(x, y, UNIT_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
   }
   const img = spriteImg(rows, side);
-  const w = img.width * SPRITE_SCALE * SPRITE_WIDTH_SCALE, h = img.height * SPRITE_SCALE;
+  const w = img.width * SPRITE_SCALE * SPRITE_WIDTH_SCALE * size, h = img.height * SPRITE_SCALE * size;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.translate(x, y);
@@ -83,23 +85,24 @@ function drawUnit(ctx, rows, side, x, y, facing, opts) {
   ctx.drawImage(img, -w / 2, -h / 2, w, h);
   ctx.restore();
   if (!opts.hp) return;
-  const bw = 32, bh = 4, bx = x - bw / 2, by = y - UNIT_R - 10, pct = opts.pct;
+  const bw = 32 * size, bh = 4, bx = x - bw / 2, by = y - r - 10, pct = opts.pct;
   ctx.fillStyle = '#ddd'; ctx.fillRect(bx, by, bw, bh);
   ctx.fillStyle = pct > 0.5 ? '#2ecc71' : pct > 0.25 ? '#f1c40f' : '#e74c3c';
   ctx.fillRect(bx, by, bw * pct, bh);
   ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
   ctx.fillStyle = '#111'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
-  ctx.fillText(opts.name, x, y + UNIT_R + 13);
+  ctx.fillText(opts.name, x, y + r + 13);
 }
 
 // Both teams facing each other, rendered at 1x in-game pixels.
-function scene(rows, opts) {
+function scene(rows, opts, size = 1) {
   const cv = document.createElement('canvas');
-  cv.width = 96; cv.height = 60;
+  const r = UNIT_R * size, half = Math.max(24, 16 * size + 4);
+  cv.width = half * 4; cv.height = Math.ceil(2 * r + 36);
   const g = cv.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-  drawUnit(g, rows, 0, 24, 28, 1, { ...opts, name: 'Ash' });
-  drawUnit(g, rows, 1, 72, 28, -1, { ...opts, name: 'Bryn' });
+  drawUnit(g, rows, 0, half, r + 16, 1, { ...opts, name: 'Ash' }, size);
+  drawUnit(g, rows, 1, half * 3, r + 16, -1, { ...opts, name: 'Bryn' }, size);
   return cv;
 }
 
@@ -114,14 +117,14 @@ function esp(rows) {                       // 1 px per cell, no narrowing (displ
   return cv;
 }
 
-function card(name, rows, current, opts) {
+function card(name, rows, current, opts, size = 1) {
   const el = document.createElement('div');
   el.className = 'card' + (current ? ' current' : '');
-  const ok = fits(rows);
-  el.innerHTML = `<h3>${name} <span class="${ok ? 'ok' : 'bad'}">${ok ? '✓ fits' : '✗ outside circle'}</span></h3>`;
-  el.append(enlarge(scene(rows, opts), opts.zoom));
+  const n = outside(rows);
+  el.innerHTML = `<h3>${name} <span class="${n ? 'bad' : 'ok'}">${n ? `⚠ ${n} cell${n > 1 ? 's' : ''} past circle` : '✓ fits'}</span></h3>`;
+  el.append(enlarge(scene(rows, opts, size), opts.zoom));
   const sizes = document.createElement('div'); sizes.className = 'sizes';
-  const b = document.createElement('span'); b.append(scene(rows, opts), 'Browser 1×');
+  const b = document.createElement('span'); b.append(scene(rows, opts, size), 'Browser 1×');
   const e = document.createElement('span'); e.append(esp(rows), 'ESP 1×');
   sizes.append(b, e);
   el.append(sizes);
@@ -139,6 +142,13 @@ function render() {
     const row = document.createElement('div'); row.className = 'row';
     row.append(card('A: In game', SPRITES[cls], true, opts));
     for (const [name, rows] of Object.entries(SPRITE_VARIANTS[cls] || {})) row.append(card(name, rows, false, opts));
+    gallery.append(h, row);
+  }
+  if (typeof SPRITE_MONSTERS !== 'undefined') {
+    const h = document.createElement('h2'); h.textContent = 'Monsters (solo challengers, drawn 1.8× hero size)';
+    const row = document.createElement('div'); row.className = 'row';
+    for (const [name, rows] of Object.entries(SPRITE_MONSTERS))
+      row.append(card(name[0].toUpperCase() + name.slice(1), rows, false, opts, 1.8));   // MONSTER_SIZE in data.js
     gallery.append(h, row);
   }
 }

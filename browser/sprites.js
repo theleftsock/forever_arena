@@ -12,6 +12,8 @@ const SPRITE_PALETTE = {
   Y: '#e6b800', // gold / magic
   W: '#ffffff', // cloth
   H: '#3b2a1a', // hair
+  O: '#f39c12', // fire / orange
+  R: '#e74c3c', // fire / red eyes
 };
 
 const SPRITES = {
@@ -84,5 +86,66 @@ const SPRITES = {
     '..KWWWWWWK..',
     '..KKKKKKKK..',
     '....KKKK....',
+  ],
+};
+
+// Monster sprites, keyed like CLASSES (monster: true). Same format; 'T' takes the team color.
+// Some cells extend past the unit circle (minotaur horns/feet, golem feet) but stay inside the 24x24 box.
+const SPRITE_MONSTERS = {
+  dragon: [
+    '....KKKK....',
+    '..KKTTTTK...',
+    '.KTKTKTK..K.',
+    '.KTKTK..KTK.',
+    '..KKKK.KTYTK',
+    '...KTTKTTTTK',
+    '..KTYYTTKKOR',
+    '.KTTYYYTTK.O',
+    '.KTTYYYTTK..',
+    '..KTTKKTTK..',
+    '..KK.KK.KK..',
+    '............',
+  ],
+  minotaur: [
+    '..S.SKKS.S..',
+    '..SKBBBBKS..',
+    '.SSKRBBRKSS.',
+    '...KBBBBK.G.',
+    '..KKBYYBKKGG',
+    '.KBKTTTTKBGG',
+    '.KBKTTTTKBG.',
+    '..KKTTTTKKG.',
+    '...KBBBBK.G.',
+    '...KB..BK...',
+    '...KB..BK...',
+    '...BB..BB...',
+  ],
+  slime: [
+    '............',
+    '............',
+    '....KKKK....',
+    '..KKTTTTKK..',
+    '.KTWWTTTTTK.',
+    'KTTWKTTKTTTK',
+    'KTTTKTTKTTTK',
+    'KTTTTTTTTTTK',
+    '.KTTTTTTTTK.',
+    '.KTTTTTTTTK.',
+    '..KKKKKKKK..',
+    '............',
+  ],
+  golem: [
+    '....KKKK....',
+    '...KGGGGK...',
+    '...KYGGYK...',
+    '..KKGGGGKK..',
+    'KKGGKTTKGGKK',
+    'KGGKGTTGKGGK',
+    'KGGKGGGGKGGK',
+    'KGKKGTTGKKGK',
+    '...KGGGGK...',
+    '..KGG..GGK..',
+    '..KGG..GGK..',
+    '...GG..GG...',
   ],
 };

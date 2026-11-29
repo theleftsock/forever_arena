@@ -22,6 +22,19 @@ const ClassDef CLASSES[CLS_COUNT] = {
     { {ST_MAXHP,100}, {ST_ARMOR,3}, {ST_RES,5}, {ST_SPEED,62}, {ST_PHYS,3}, {ST_MAG,4},
       {ST_RANGE,30}, {ST_ATTACKCD,1.4f}, {ST_HEALBASE,12}, {ST_HEALSCALE,0.9f},
       {ST_HEALRANGE,130}, {ST_HEALCD,1.28f} }, 12 },
+  // monsters: one standout stat each
+  { "Dragon", 'D', B_RANGED, P_ORB, 0.0f, 1.3f,                       // high magic damage
+    { {ST_MAXHP,260}, {ST_ARMOR,6}, {ST_RES,8}, {ST_SPEED,55}, {ST_PHYS,0}, {ST_MAG,21},
+      {ST_RANGE,170}, {ST_ATTACKCD,1.4f}, {ST_PREFDIST,120}, {ST_KITEMULT,0.6f} }, 10 },
+  { "Minotaur", 'N', B_MELEE, P_NONE, 1.1f, 0.0f,                     // high physical damage
+    { {ST_MAXHP,335}, {ST_ARMOR,8}, {ST_RES,4}, {ST_SPEED,62}, {ST_PHYS,22}, {ST_MAG,0},
+      {ST_RANGE,32}, {ST_ATTACKCD,1.1f} }, 8 },
+  { "Golem", 'G', B_MELEE, P_NONE, 1.0f, 0.0f,                        // high magic resistance
+    { {ST_MAXHP,420}, {ST_ARMOR,10}, {ST_RES,24}, {ST_SPEED,50}, {ST_PHYS,19}, {ST_MAG,0},
+      {ST_RANGE,30}, {ST_ATTACKCD,1.2f} }, 8 },
+  { "Slime", 'S', B_MELEE, P_NONE, 0.7f, 0.6f,                        // high physical resistance
+    { {ST_MAXHP,380}, {ST_ARMOR,24}, {ST_RES,6}, {ST_SPEED,54}, {ST_PHYS,12}, {ST_MAG,11},
+      {ST_RANGE,30}, {ST_ATTACKCD,1.1f} }, 8 },
 };
 
 #define W  (1 << CLS_WARRIOR)

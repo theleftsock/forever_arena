@@ -1,7 +1,7 @@
 // ---------- attributes ----------
 // Each character gets ATTR_POINTS randomly spread across these 4 attributes.
 const ATTRS = ['speed', 'phys', 'mag', 'acc'];
-const ATTR_POINTS = 16;
+const ATTR_POINTS = 24;
 const ATTR_LABEL = { speed: 'SPD', phys: 'PHY', mag: 'MAG', acc: 'ACC' };
 // Bonus per point. acc adds to hit chance.
 const PER_POINT = { speed: 4, phys: 1.5, mag: 1.5, acc: 0.04 };
@@ -41,7 +41,36 @@ const CLASSES = {
     base: { maxHp: 100, armor: 3, res: 5, speed: 62, phys: 3, mag: 4, range: 30, attackCd: 1.4,
             healBase: 12, healScale: 0.9, healRange: 130, healCd: 1.28 },
   },
+
+  // ---------- monsters ----------
+  // monster: true = never rolled for a team; fights solo as a challenger (MONSTER_CHANCE), no items.
+  // Each has one standout stat.
+  dragon: {
+    label: 'Dragon', glyph: 'D', behavior: 'ranged', projectile: 'orb', monster: true,   // high magic damage
+    scaling: { phys: 0, mag: 1.3 },
+    base: { maxHp: 260, armor: 6, res: 8, speed: 55, phys: 0, mag: 21, range: 170, attackCd: 1.4,
+            preferredDist: 120, kiteSpeedMult: 0.6 },
+  },
+  minotaur: {
+    label: 'Minotaur', glyph: 'N', behavior: 'melee', monster: true,                      // high physical damage
+    scaling: { phys: 1.1, mag: 0 },
+    base: { maxHp: 335, armor: 8, res: 4, speed: 62, phys: 22, mag: 0, range: 32, attackCd: 1.1 },
+  },
+  golem: {
+    label: 'Golem', glyph: 'G', behavior: 'melee', monster: true,                         // high magic resistance
+    scaling: { phys: 1.0, mag: 0 },
+    base: { maxHp: 420, armor: 10, res: 24, speed: 50, phys: 19, mag: 0, range: 30, attackCd: 1.2 },
+  },
+  slime: {
+    label: 'Slime', glyph: 'S', behavior: 'melee', monster: true,                         // high physical resistance
+    scaling: { phys: 0.7, mag: 0.6 },
+    base: { maxHp: 380, armor: 24, res: 6, speed: 54, phys: 12, mag: 11, range: 30, attackCd: 1.1 },
+  },
 };
+const HERO_CLASSES = Object.keys(CLASSES).filter(k => !CLASSES[k].monster);
+const MONSTER_CLASSES = Object.keys(CLASSES).filter(k => CLASSES[k].monster);
+const MONSTER_CHANCE = 0.2;   // chance a new challenger is a solo monster
+const MONSTER_SIZE = 1.8;     // monsters are drawn and collide at 1.8x a hero's size
 
 // ---------- items ----------
 // Three slots per character. mods are additive. classes = who can roll it.

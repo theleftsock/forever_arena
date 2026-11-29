@@ -49,7 +49,7 @@ static const char PAGE_INDEX[] PROGMEM = R"HTML(
 <div><h2>Loser Board</h2><ol id="losers"></ol></div>
 </div>
 <script>
-const SIDE=['#2a9d4b','#c0392b'],G='WTAMH',LBL=['Warrior','Tank','Archer','Mage','Healer'];
+const SIDE=['#2a9d4b','#c0392b'],G='WTAMHDNGS',LBL=['Warrior','Tank','Archer','Mage','Healer','Dragon','Minotaur','Golem','Slime'];
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cmd=q=>fetch('/api/cmd?'+q).then(poll);
 $('pause').onclick=()=>cmd('c=pause');$('new').onclick=()=>cmd('c=new');
@@ -59,8 +59,8 @@ function draw(s){const c=$('c').getContext('2d'),k=110/296;c.fillStyle='#fff';c.
 c.beginPath();c.arc(120,120,110,0,7);c.lineWidth=2;c.stroke();c.textAlign='center';c.textBaseline='middle';
 for(const u of s.units){const x=120+(u.x-320)*k,y=120+(u.y-320)*k;
 if(u.hp<=0){c.fillStyle='#999';c.font='12px sans-serif';c.fillText('x',x,y);continue}
-c.fillStyle=SIDE[u.side];c.beginPath();c.arc(x,y,7,0,7);c.fill();c.fillStyle='#fff';c.font='bold 9px sans-serif';c.fillText(G[u.cls],x,y+1);
-c.fillStyle='#ddd';c.fillRect(x-8,y-12,16,2);c.fillStyle='#2ecc71';c.fillRect(x-8,y-12,16*u.hp/u.max,2)}
+const r=u.cls>4?13:7,w=r*2+2;c.fillStyle=SIDE[u.side];c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='#fff';c.font='bold '+(u.cls>4?14:9)+'px sans-serif';c.fillText(G[u.cls],x,y+1);
+c.fillStyle='#ddd';c.fillRect(x-w/2,y-r-5,w,2);c.fillStyle='#2ecc71';c.fillRect(x-w/2,y-r-5,w*u.hp/u.max,2)}
 c.fillStyle='#111';c.font='11px sans-serif';c.textAlign='left';c.fillText('R'+s.round+' '+s.t.toFixed(0)+'s',4,10);
 if(s.winner>=0){c.textAlign='center';c.font='bold 16px sans-serif';c.fillStyle=SIDE[s.winner];c.fillText(s.teams[s.winner].name+' win!',120,120)}}
 function poll(){return fetch('/api/state').then(r=>r.json()).then(s=>{draw(s);
@@ -68,7 +68,7 @@ $('ver').innerHTML='Firmware '+s.v+(s.ap?' — hotspot mode (<a href="/wifi">joi
 (s.showing?` — screen is showing <b>${esc(s.showing)}</b>, arena paused <button onclick="fetch('/api/show?f=').then(poll)">Show arena</button>`:'');
 $('pause').textContent=s.paused?'Resume':'Pause';document.querySelectorAll('.sp').forEach(b=>b.classList.toggle('on',+b.dataset.s===s.speed));
 $('teams').innerHTML=s.teams.map((t,i)=>`<h2 style="color:${SIDE[i]}">${i?'Challenger':'Champion'}: ${esc(t.name)} — ${t.wins}W</h2>`+
-t.m.map(m=>`<div class="unit" style="border-color:${SIDE[i]}"><b>${esc(m.name)}</b> — ${LBL[m.cls]}<div class="sub">${m.items.map(esc).join(' · ')}<br>points: SPD ${m.a[0]} PHY ${m.a[1]} MAG ${m.a[2]} ACC ${m.a[3]}</div>
+t.m.map(m=>`<div class="unit" style="border-color:${SIDE[i]}"><b>${esc(m.name)}</b> — ${LBL[m.cls]}<div class="sub">${m.items.map(esc).join(' · ')||'monster: no items'}<br>points: SPD ${m.a[0]} PHY ${m.a[1]} MAG ${m.a[2]} ACC ${m.a[3]}</div>
 <div class="stats">HP ${m.s.hp} ARM ${m.s.armor} RES ${m.s.res} SPD ${m.s.speed}<br>PHY ${m.s.phys} MAG ${m.s.mag} HIT ${m.s.hit}% RNG ${m.s.range} CD ${m.s.cd}s</div></div>`).join('')).join('');
 $('leaders').innerHTML=s.leaders.map(e=>`<li class="${e.champ?'champ':''}">${esc(e.name)} — ${e.wins}W${e.champ?' ★':''}<div class="sub">${esc(e.roster)}</div></li>`).join('')||'<li class="sub">No winners yet</li>';
 $('losers').innerHTML=s.losers.map(e=>`<li>${esc(e.name)} — ${e.wins}W, lost to ${esc(e.by)} (R${e.round})<div class="sub">${esc(e.roster)}</div></li>`).join('')||'<li class="sub">No losers yet</li>';
@@ -171,7 +171,7 @@ static void handleState() {
     o += F("{\"name\":"); jsonStr(o, teams[t].name);
     o += F(",\"wins\":"); o += teams[t].wins;
     o += F(",\"m\":[");
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < teams[t].n; i++) {
       const Member& m = teams[t].m[i];
       float st[ST_COUNT]; buildStats(m, st);
       if (i) o += ',';
@@ -179,8 +179,9 @@ static void handleState() {
       o += F(",\"cls\":"); o += m.cls;
       snprintf(buf, sizeof buf, ",\"a\":[%u,%u,%u,%u]", m.attrs[0], m.attrs[1], m.attrs[2], m.attrs[3]); o += buf;
       o += F(",\"items\":[");
-      for (int s = 0; s < SLOT_COUNT; s++) {
-        if (s) o += ',';
+      for (int s = 0, k = 0; s < SLOT_COUNT; s++) {
+        if (m.items[s] == NO_ITEM) continue;   // monsters have no items
+        if (k++) o += ',';
         snprintf(buf, sizeof buf, "%s: %s", SLOT_NAME[s], ITEMS[m.items[s]].name);
         jsonStr(o, buf);
       }

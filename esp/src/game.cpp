@@ -1,5 +1,6 @@
 #include "game.h"
 #include <LittleFS.h>
+#include "sprites.h"
 
 Team teams[2];
 Unit units[MAX_UNITS];
@@ -26,6 +27,9 @@ static int floaterNext = 0;
 static float frand(float a, float b) { return a + (b - a) * (float)random(0, 1000001) / 1000000.0f; }
 static int pickN(int n) { return (int)random(0, n); }
 static float dist(const Unit& a, const Unit& b) { return hypotf(a.x - b.x, a.y - b.y); }
+// Ranges are measured as if both units were hero-sized: center distance minus each unit's extra radius.
+static float extra(const Unit& a, const Unit& b) { return a.r - UNIT_R + b.r - UNIT_R; }
+static float reach(const Unit& a, const Unit& b) { return dist(a, b) - extra(a, b); }
 float hpPct(const Unit& u) { return u.hp / u.st[ST_MAXHP]; }
 float dmgMult() { return elapsed > SUDDEN_DEATH_AT ? 1 + (elapsed - SUDDEN_DEATH_AT) * 0.04f : 1; }
 static float healMult() { return elapsed > SUDDEN_DEATH_AT ? 0.5f : 1; }
@@ -43,7 +47,8 @@ static void logf(const char* fmt, ...) {
 // ---------- generation ----------
 static void randomMember(Member& m) {
   snprintf(m.name, sizeof m.name, "%s%s", NAME_START[pickN(NAME_START_N)], NAME_END[pickN(NAME_END_N)]);
-  m.cls = pickN(CLS_COUNT);
+  m.cls = pickN(HERO_COUNT);
+  m.sprite = pickN(SPRITE_DESIGNS[m.cls]);
   memset(m.attrs, 0, sizeof m.attrs);
   for (int i = 0; i < ATTR_POINTS; i++) m.attrs[pickN(ATTR_COUNT)]++;
   for (int s = 0; s < SLOT_COUNT; s++) {
@@ -58,8 +63,29 @@ static void randomTeam(Team& t) {
   t.id = (uint32_t)random(1, 0x7fffffff);
   snprintf(t.name, sizeof t.name, "The %s %s", TEAM_ADJ[pickN(TEAM_ADJ_N)], TEAM_NOUN[pickN(TEAM_NOUN_N)]);
   t.wins = 0;
+  t.n = 2;
   randomMember(t.m[0]);
   randomMember(t.m[1]);
+}
+
+// Solo monster challenger "{name} the {Monster}": random attribute points, no items.
+static void randomMonster(Team& t) {
+  Member& m = t.m[0];
+  snprintf(m.name, sizeof m.name, "%s%s", NAME_START[pickN(NAME_START_N)], NAME_END[pickN(NAME_END_N)]);
+  m.cls = HERO_COUNT + pickN(MONSTER_COUNT);
+  m.sprite = 0;
+  memset(m.attrs, 0, sizeof m.attrs);
+  for (int i = 0; i < ATTR_POINTS; i++) m.attrs[pickN(ATTR_COUNT)]++;
+  memset(m.items, NO_ITEM, sizeof m.items);
+  t.id = (uint32_t)random(1, 0x7fffffff);
+  snprintf(t.name, sizeof t.name, "%s the %s", m.name, CLASSES[m.cls].label);
+  t.wins = 0;
+  t.n = 1;
+}
+
+// New challenger: a solo monster MONSTER_CHANCE of the time, otherwise a team of two.
+static void randomChallenger(Team& t) {
+  if (frand(0, 1) < MONSTER_CHANCE) randomMonster(t); else randomTeam(t);
 }
 
 void buildStats(const Member& m, float* st) {
@@ -69,6 +95,7 @@ void buildStats(const Member& m, float* st) {
   st[ST_HIT] = BASE_HIT;
   for (int a = 0; a < ATTR_COUNT; a++) st[ATTR_STAT[a]] += m.attrs[a] * PER_POINT[a];
   for (int s = 0; s < SLOT_COUNT; s++) {
+    if (m.items[s] == NO_ITEM) continue;
     const ItemDef& it = ITEMS[m.items[s]];
     for (int i = 0; i < it.nmods; i++) st[it.mods[i].stat] += it.mods[i].v;
   }
@@ -77,8 +104,9 @@ void buildStats(const Member& m, float* st) {
 }
 
 void rosterStr(const Team& t, char* out, size_t n) {
-  snprintf(out, n, "%s (%s), %s (%s)", t.m[0].name, CLASSES[t.m[0].cls].label,
-           t.m[1].name, CLASSES[t.m[1].cls].label);
+  if (t.n == 1) snprintf(out, n, "%s (%s)", t.m[0].name, CLASSES[t.m[0].cls].label);
+  else snprintf(out, n, "%s (%s), %s (%s)", t.m[0].name, CLASSES[t.m[0].cls].label,
+                t.m[1].name, CLASSES[t.m[1].cls].label);
 }
 
 // ---------- movement ----------
@@ -127,7 +155,7 @@ static int pickTarget(int ui) {
 static void addFloater(const Unit& t, const char* text, uint8_t color, float dx) {
   Floater& f = floaters[floaterNext];
   floaterNext = (floaterNext + 1) % MAX_FLOAT;
-  f.active = true; f.x = t.x + dx; f.y = t.y - UNIT_R; f.t = 0; f.color = color;
+  f.active = true; f.x = t.x + dx; f.y = t.y - t.r; f.t = 0; f.color = color;
   strncpy(f.text, text, sizeof f.text - 1); f.text[sizeof f.text - 1] = 0;
 }
 
@@ -190,7 +218,7 @@ static void approachAndStrike(int ui, int ti, float dt) {
   if (ti < 0) return;
   Unit& u = units[ui]; Unit& t = units[ti];
   u.target = ti;
-  if (dist(u, t) > u.st[ST_RANGE]) moveToward(u, t.x, t.y, dt, u.st[ST_RANGE] * 0.9f);
+  if (reach(u, t) > u.st[ST_RANGE]) moveToward(u, t.x, t.y, dt, u.st[ST_RANGE] * 0.9f + extra(u, t));
   else if (u.cd <= 0) meleeAttack(ui, ti);
 }
 
@@ -217,9 +245,9 @@ static void behaveRanged(int ui, float dt) {
   if (ti < 0) return;
   Unit& t = units[ti];
   u.target = ti;
-  float d = dist(u, t);
+  float d = reach(u, t);
   if (d < u.st[ST_PREFDIST] * 0.75f) moveAway(u, t, dt, u.st[ST_KITEMULT]);   // backpedal is slower
-  else if (d > u.st[ST_RANGE]) moveToward(u, t.x, t.y, dt, u.st[ST_RANGE] * 0.9f);
+  else if (d > u.st[ST_RANGE]) moveToward(u, t.x, t.y, dt, u.st[ST_RANGE] * 0.9f + extra(u, t));
   if (d <= u.st[ST_RANGE] && u.cd <= 0) rangedAttack(ui, ti);
 }
 
@@ -243,12 +271,12 @@ static void behaveHealer(int ui, float dt) {
     float dx = b.x - th.x, dy = b.y - th.y, d = hypotf(dx, dy); if (d == 0) d = 1;
     u.target = -1;
     moveToward(u, b.x + dx / d * 70, b.y + dy / d * 70, dt, 4);
-  } else if (threat >= 0 && dist(u, units[threat]) > u.st[ST_RANGE]) {
+  } else if (threat >= 0 && reach(u, units[threat]) > u.st[ST_RANGE]) {
     // no one to support: go fight
     u.target = threat;
-    moveToward(u, units[threat].x, units[threat].y, dt, u.st[ST_RANGE] * 0.9f);
+    moveToward(u, units[threat].x, units[threat].y, dt, u.st[ST_RANGE] * 0.9f + extra(u, units[threat]));
   }
-  if (threat >= 0 && dist(u, units[threat]) <= u.st[ST_RANGE] && u.cd <= 0) meleeAttack(ui, threat);
+  if (threat >= 0 && reach(u, units[threat]) <= u.st[ST_RANGE] && u.cd <= 0) meleeAttack(ui, threat);
 }
 
 // ---------- physics ----------
@@ -258,7 +286,7 @@ static void separate() {
     if (!a.alive() || !b.alive()) continue;
     float dx = b.x - a.x, dy = b.y - a.y, d = hypotf(dx, dy);
     if (d == 0) d = 0.01f;
-    float overlap = UNIT_R * 2 - d;
+    float overlap = a.r + b.r - d;
     if (overlap > 0) {
       float px = dx / d * overlap / 2, py = dy / d * overlap / 2;
       a.x -= px; a.y -= py; b.x += px; b.y += py;
@@ -268,7 +296,7 @@ static void separate() {
 
 static void clampToArena(Unit& u) {
   float dx = u.x - ARENA_X, dy = u.y - ARENA_Y, d = hypotf(dx, dy);
-  float mx = ARENA_R - UNIT_R - 2;
+  float mx = ARENA_R - u.r - 2;
   if (d > mx) { u.x = ARENA_X + dx / d * mx; u.y = ARENA_Y + dy / d * mx; }
 }
 
@@ -338,16 +366,18 @@ static void startRound() {
   winner = -1; elapsed = 0; intermission = 0;
   for (int side = 0; side < 2; side++) {
     float dir = side == 0 ? -1 : 1;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < teams[side].n; i++) {
       const Member& m = teams[side].m[i];
       Unit& u = units[nUnits++];
       u.side = side; u.cls = m.cls; u.member = i;
       buildStats(m, u.st);
+      u.size = isMonster(m.cls) ? MONSTER_SIZE : 1;
+      u.r = UNIT_R * u.size;
       uint8_t b = CLASSES[m.cls].behavior;
       bool front = b == B_MELEE || b == B_TANK;
       u.hp = u.st[ST_MAXHP];
       u.x = ARENA_X + dir * ARENA_R * (front ? 0.45f : 0.75f);
-      u.y = ARENA_Y + (i == 0 ? -40 : 40);
+      u.y = ARENA_Y + (teams[side].n == 1 ? 0 : i == 0 ? -40 : 40);
       u.cd = frand(0, 0.5f); u.healTimer = 0; u.swing = 0; u.target = -1;
       u.strafeDir = random(2) ? 1 : -1;
       u.facing = side == 0 ? 1 : -1;
@@ -397,7 +427,7 @@ static void endRound(int ws, const char* reason) {
 
 void gameNewTeams() {
   randomTeam(teams[0]);
-  randomTeam(teams[1]);
+  randomChallenger(teams[1]);
   startRound();
 }
 
@@ -422,7 +452,7 @@ void gameUpdate(float dt) {
     if (intermission <= 0) {
       // winners stay as champion; a fresh random team challenges them
       if (winner == 1) teams[0] = teams[1];
-      randomTeam(teams[1]);
+      randomChallenger(teams[1]);
       startRound();
     }
     return;
@@ -450,7 +480,7 @@ void gameUpdate(float dt) {
     if (!t.alive()) { p.active = false; continue; }
     float dx = t.x - p.x, dy = t.y - p.y, d = hypotf(dx, dy);
     float step = PROJECTILE_SPEED * dt;
-    if (d <= UNIT_R || step >= d) { dealHit(p.src, p.tgt); p.active = false; continue; }
+    if (d <= t.r || step >= d) { dealHit(p.src, p.tgt); p.active = false; continue; }
     p.x += dx / d * step; p.y += dy / d * step;
     p.angle = atan2f(dy, dx);
   }
@@ -460,8 +490,9 @@ void gameUpdate(float dt) {
   if (!aliveSide[0] || !aliveSide[1]) {
     endRound(aliveSide[0] ? 0 : 1, nullptr);
   } else if (elapsed >= TIME_LIMIT) {
+    // average HP % so a solo monster and a team of two compare fairly
     float score[2] = { 0, 0 };
-    for (int i = 0; i < nUnits; i++) score[units[i].side] += hpPct(units[i]);
+    for (int i = 0; i < nUnits; i++) score[units[i].side] += hpPct(units[i]) / teams[units[i].side].n;
     int ws = score[0] == score[1] ? (int)random(2) : (score[0] > score[1] ? 0 : 1);
     endRound(ws, "on time (HP %)");
   }

@@ -8,7 +8,12 @@ enum StatId : uint8_t {
   ST_COUNT
 };
 
-enum ClassId : uint8_t { CLS_WARRIOR, CLS_TANK, CLS_ARCHER, CLS_MAGE, CLS_HEALER, CLS_COUNT };
+// Heroes first (rolled for teams), then monsters (solo challengers, no items).
+enum ClassId : uint8_t { CLS_WARRIOR, CLS_TANK, CLS_ARCHER, CLS_MAGE, CLS_HEALER,
+                         CLS_DRAGON, CLS_MINOTAUR, CLS_GOLEM, CLS_SLIME, CLS_COUNT };
+constexpr int HERO_COUNT = CLS_DRAGON;               // classes 0..HERO_COUNT-1 are heroes
+constexpr int MONSTER_COUNT = CLS_COUNT - HERO_COUNT;
+inline bool isMonster(uint8_t cls) { return cls >= HERO_COUNT; }
 enum Behavior : uint8_t { B_MELEE, B_TANK, B_RANGED, B_HEALER };
 enum ProjKind : uint8_t { P_NONE, P_ARROW, P_ORB };
 enum Slot : uint8_t { SL_ARMOR, SL_ITEM, SL_WEAPON, SLOT_COUNT };
@@ -34,7 +39,9 @@ struct ItemDef {
   uint8_t nmods;
 };
 
-constexpr int ATTR_POINTS = 16;
+constexpr int ATTR_POINTS = 24;
+constexpr float MONSTER_CHANCE = 0.2f;   // chance a new challenger is a solo monster
+constexpr float MONSTER_SIZE = 1.8f;     // monsters drawn and collide at 1.8x hero size
 constexpr float BASE_HIT = 0.50f;
 extern const float PER_POINT[ATTR_COUNT];
 extern const uint8_t ATTR_STAT[ATTR_COUNT];

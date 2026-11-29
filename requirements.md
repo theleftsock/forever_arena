@@ -20,23 +20,23 @@ Browser:
 - R-4: Units cannot overlap; overlapping units are pushed apart each frame.
 
 ## 4. Teams & Rounds
-- R-5: Exactly 2 teams per round, 2 units each. Side 0 = Champion (green), side 1 = Challenger (red).
+- R-5: Exactly 2 teams per round, 2 units each, except a monster, which fights solo (§8.2). Side 0 = Champion (green), side 1 = Challenger (red).
 - R-6: Teams spawn on opposite sides; melee/tank units in front, ranged/healer behind.
 - R-7: A team loses when all its units have 0 HP (hit points).
-- R-8: Winning team stays as Champion. After a short intermission the losing team is replaced by a new randomly generated team, which faces the previous winners. All units start each round at full HP.
+- R-8: Winning team stays as Champion. After a short intermission the losing team is replaced by a new random challenger: a solo monster with chance `MONSTER_CHANCE` (20%), otherwise a team of two. A winning monster stays as Champion like any team. All units start each round at full HP.
 - R-9: Sudden death after 45 s: damage multiplier grows +4%/s, healing is halved.
-- R-10: Time limit 120 s: team with higher summed HP % wins.
+- R-10: Time limit 120 s: team with higher average HP % wins (average, so a solo monster compares fairly with a team of two).
 - R-11: "New Teams" button generates two fresh random teams (boards are kept).
 
 ## 5. Random Generation
 - R-12: Team name = "The {adjective} {noun}". Character name = random syllable pair.
-- R-13: Each character gets a random class (uniform over all classes).
-- R-14: Each character gets **16 attribute points** randomly distributed (one at a time, uniform) across: `speed`, `phys`, `mag`, `acc`.
+- R-13: Each character gets a random class (uniform over the 5 hero classes; monsters are never rolled for teams).
+- R-14: Each character gets **24 attribute points** randomly distributed (one at a time, uniform) across: `speed`, `phys`, `mag`, `acc`.
 - R-15: Each character gets 1 random armor, 1 random item and 1 random weapon from items allowed for its class (see §9).
 
 ## 6. Stats
 
-### 6.1 Attributes (from the 16 points)
+### 6.1 Attributes (from the 24 points)
 | Attribute | Per point | Effect |
 |---|---|---|
 | `speed` | +4 px/s | Movement speed |
@@ -103,6 +103,17 @@ Values before attribute points and items.
 | Mage | 80 | 1 | 6 | 60 | 0 | 11 | 180 | 1.6 | preferredDist 140, kiteSpeedMult 0.6 |
 | Healer | 100 | 3 | 5 | 62 | 3 | 4 | 30 | 1.4 | healBase 12, healScale 0.9, healRange 130, healCd 1.28 |
 
+### 8.2 Monsters
+- R-13a: Monsters (`monster: true` in `CLASSES`) fight alone as a one-member challenger team named "{name} the {Monster}". They get the normal random attribute points but no items. Sprites in `SPRITE_MONSTERS` (`sprites.js`). Monsters are `MONSTER_SIZE` (1.8×) bigger: sprite 34.6×43.2 px, collision radius 21.6 px, HP bar 57.6 px wide. Attack ranges are measured between the units' edges as if both were hero-sized (center distance minus each unit's extra radius), so melee contact works the same.
+- R-13b: Each monster has one standout stat and roughly double a hero's HP, tuned so each wins about 45–55% against a random team of two (`tools/sim/balance_sim.js`).
+
+| Monster | Advantage | Behavior | maxHp | armor | res | speed | phys | mag | range | attackCd | Scaling |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Dragon | High magic damage | Ranged (orb), preferredDist 120 | 260 | 6 | 8 | 55 | 0 | 21 | 170 | 1.4 | mag 1.3 |
+| Minotaur | High physical damage | Melee | 335 | 8 | 4 | 62 | 22 | 0 | 32 | 1.1 | phys 1.1 |
+| Golem | High magic resistance | Melee | 420 | 10 | 24 | 50 | 19 | 0 | 30 | 1.2 | phys 1.0 |
+| Slime | High physical resistance | Melee | 380 | 24 | 6 | 54 | 12 | 11 | 30 | 1.1 | phys 0.7, mag 0.6 |
+
 ## 9. Equipment
 - R-21: Exactly 3 slots: `armor`, `item`, `weapon`. One random item per slot, chosen from items allowed for the character's class.
 - R-22: Each item has a name, slot, allowed classes, and additive stat modifiers (may be negative). `hit` modifiers are fractions (0.05 = +5% hit chance).
@@ -153,7 +164,7 @@ Values before attribute points and items.
 - R-27: Boards and round counter persist in `localStorage`; "Clear Boards" resets them. Storage failures are ignored.
 
 ## 11. UI
-- R-28: Units drawn as simple 12×12 pixel-art sprites per class (`sprites.js`), 2 px per cell, drawn 80% width = 19.2×24 px (same height as the 12 px radius unit circle, 20% narrower; `SPRITE_WIDTH_SCALE`). Every filled cell center is within 11.5 px of the sprite center. Team color fills cloth/armor cells ('T'). Sprites face their current target (mirrored horizontally). HP bar above, name below. Tanks show a faint dashed taunt ring.
+- R-28: Units drawn as simple 12×12 pixel-art sprites per class (`sprites.js`), 2 px per cell, drawn 80% width = 19.2×24 px (same height as the 12 px radius unit circle, 20% narrower; `SPRITE_WIDTH_SCALE`). Every filled cell center is within 11.5 px of the sprite center. Team color fills cloth/armor cells ('T'). Each character is assigned a random design for its class when generated (`SPRITES` = design A, plus `SPRITE_VARIANTS` B–D in `sprite-variants.js`) and keeps it. Sprites face their current target (mirrored horizontally). HP bar above, name below. Tanks show a faint dashed taunt ring. Melee swings show a ring in the physical color (blue); arrows are also blue.
 - R-29: Dead units drawn as a faded gray X.
 - R-30: Arrows drawn blue, magic orbs yellow.
 - R-30a: 4-column grid layout: arena canvas | teams + log | leaderboard | loser board. Columns scale with window width (arena ≈ 2.2 : 1.3 : 1 : 1); canvas scales to its column, capped to viewport height. Collapses to 2 columns under 1200 px and 1 column under 720 px.
@@ -178,7 +189,7 @@ browser/
   index.html         home page: title, links to arena and sprite gallery
   arena.html         game page, canvas, side panels, controls
   sprites.html       sprite gallery: in-game sprites and alternates, enlarged
-  sprite-variants.js alternate sprite designs (gallery only)
+  sprite-variants.js alternate class sprite designs (B–D) and monster sprites (gallery only)
   data.js            attributes, CLASSES, ITEMS, name tables
   sprites.js         12x12 pixel maps per class + palette
   game.js            generation, simulation, AI behaviors, boards, rendering, loop
@@ -186,7 +197,7 @@ esp/
   platformio.ini     board, flash layout, display pin configuration
   src/config.h       version, hostname, hotspot name, timeouts, backlight pin
   src/data.*         C++ copy of browser/data.js tables
-  src/sprites.h      C++ copy of browser/sprites.js
+  src/sprites.h      generated from browser/sprites.js + sprite-variants.js (tools/sprites/gen_sprites_h.js)
   src/game.*         C++ port of the simulation + board persistence
   src/display.*      240x240 strip renderer, boot / progress screens
   src/net.*          Wi-Fi, setup hotspot, web UI, JSON API, image upload, firmware upload
@@ -225,7 +236,8 @@ tools/               venv, PlatformIO toolchain (core_dir), sims and test harnes
 ### 14.5 Game on the device
 - E-13: Same rules, data and balance as the browser version; simulation runs in the same 640×640 world, scaled to the screen.
 - E-14: Screen layout: top 18 px status (champion name + wins in green, challenger name in red, round, timer, PAUSED / speed / sudden-death indicator); arena circle centered at (120, 129), radius 109 px, 2 px black line on white.
-- E-15: Sprites drawn 1 px per cell (12×12 px), facing their target. HP bar 12×2 px above. No names (screen too small). Floating numbers in 6×8 font with black outline. Heal beams, arrows (blue) and orbs (yellow) as in the browser.
+- E-15: Sprites drawn 1 px per cell (12×12 px, not narrowed), facing their target, using each character's random design. Monsters scaled by `MONSTER_SIZE` with nearest-neighbor sampling (~22×22 px). HP bar 2 px tall, sprite-wide, above. Melee swing ring in the physical color. No names (screen too small). Floating numbers in 6×8 font with black outline. Heal beams, arrows (blue) and orbs (yellow) as in the browser.
+- E-15a: `esp/src/sprites.h` is generated from the browser sprite files: `node tools/sprites/gen_sprites_h.js > esp/src/sprites.h`. Sprite maps are stored in flash (`PROGMEM`).
 - E-16: Rendering uses a 240×24 strip buffer (11.5 KB) redrawn top to bottom each frame (no full frame buffer; ESP8266 RAM is ~80 KB). Frame cap ~30 fps.
 - E-17: Winner banner shows the winning team and the web address.
 - E-18: Leaderboard (top 20) and loser board (last 20) persist in LittleFS (`/fa_boards.txt`, ~3 KB), written at most once every 5 minutes to limit flash wear (up to 5 minutes of board changes lost on power loss). All game state is fixed-size; nothing grows with uptime.
