@@ -169,7 +169,7 @@ Values before attribute points and items.
 - R-30: Arrows drawn blue, magic orbs yellow.
 - R-30a: 4-column grid layout: arena canvas | teams + log | leaderboard | loser board. Columns scale with window width (arena ≈ 2.2 : 1.3 : 1 : 1); canvas scales to its column, capped to viewport height. Collapses to 2 columns under 1200 px and 1 column under 720 px.
 - R-31: Side panel: controls, color legend, both teams' members with items, attribute points and derived stats, combat log.
-- R-32: Controls: New Teams, Pause/Resume, speed 1x/2x/4x/8x (default 8x), Clear Boards.
+- R-32: Controls: New Teams, Pause/Resume, speed 1x/2x/4x/8x (default 4x), Clear Boards.
 - R-33: Canvas shows round number, timer, sudden-death indicator and winner banner.
 
 ## 12. Future Work

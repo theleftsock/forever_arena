@@ -48,23 +48,23 @@ const CLASSES = {
   dragon: {
     label: 'Dragon', glyph: 'D', behavior: 'ranged', projectile: 'orb', monster: true,   // high magic damage
     scaling: { phys: 0, mag: 1.3 },
-    base: { maxHp: 260, armor: 6, res: 8, speed: 55, phys: 0, mag: 21, range: 170, attackCd: 1.4,
+    base: { maxHp: 260, armor: 6, res: 8, speed: 55, phys: 0, mag: 24, range: 170, attackCd: 1.4,
             preferredDist: 120, kiteSpeedMult: 0.6 },
   },
   minotaur: {
     label: 'Minotaur', glyph: 'N', behavior: 'melee', monster: true,                      // high physical damage
     scaling: { phys: 1.1, mag: 0 },
-    base: { maxHp: 335, armor: 8, res: 4, speed: 62, phys: 22, mag: 0, range: 32, attackCd: 1.1 },
+    base: { maxHp: 335, armor: 8, res: 4, speed: 62, phys: 25, mag: 0, range: 32, attackCd: 1.1 },
   },
   golem: {
     label: 'Golem', glyph: 'G', behavior: 'melee', monster: true,                         // high magic resistance
     scaling: { phys: 1.0, mag: 0 },
-    base: { maxHp: 420, armor: 10, res: 24, speed: 50, phys: 19, mag: 0, range: 30, attackCd: 1.2 },
+    base: { maxHp: 420, armor: 10, res: 24, speed: 50, phys: 22, mag: 0, range: 30, attackCd: 1.2 },
   },
   slime: {
     label: 'Slime', glyph: 'S', behavior: 'melee', monster: true,                         // high physical resistance
     scaling: { phys: 0.7, mag: 0.6 },
-    base: { maxHp: 380, armor: 24, res: 6, speed: 54, phys: 12, mag: 11, range: 30, attackCd: 1.1 },
+    base: { maxHp: 380, armor: 24, res: 6, speed: 54, phys: 14, mag: 13, range: 30, attackCd: 1.1 },
   },
 };
 const HERO_CLASSES = Object.keys(CLASSES).filter(k => !CLASSES[k].monster);

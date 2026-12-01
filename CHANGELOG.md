@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
+### Changed
+- Browser: monster damage raised ~14% (Dragon mag 21→24, Minotaur phys 22→25, Golem phys 19→22, Slime phys 12→14 / mag 11→13); each now wins ~60% against a fresh random team.
+- Browser: damage, heal and miss numbers last 3 s, rise slower, and share one stack of up to 3 rows per character without overlapping.
+- Browser: default speed 4x (was 8x).
+
 ## [0.3.0] - 2026-11-28 (firmware and browser)
 
 Release image: `esp/release/forever-arena-v0.3.0.bin` (MD5 `81984293051eb88c329cd02801299952`, 446,608 bytes).

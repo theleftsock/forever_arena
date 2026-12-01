@@ -16,7 +16,7 @@ const STORE_KEY = 'forever-arena-v1';
 let teams, units, projectiles, beams, floaters, winner, elapsed, intermission;
 let round = 0;
 let boards = { leaders: [], losers: [] };
-let timeScale = 8, paused = false;   // default 8x
+let timeScale = 4, paused = false;   // default 4x
 
 // ---------- helpers ----------
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -119,8 +119,27 @@ function moveAway(u, from, dt, speedMult = 1) {
 }
 
 // ---------- combat ----------
-function floater(t, text, color, dx = 0) {
-  floaters.push({ x: t.x + dx, y: t.y - radius(t), text, color, t: 0 });
+// Damage, heal and miss numbers: rise for FLOAT_LIFE s, solid until the last FLOAT_FADE s.
+// All of a unit's numbers share one stack of up to FLOAT_STACK rows: a new row pushes the
+// older ones up (FLOAT_GAP px apart) and starts the oldest fading once there are more than 3.
+// A hit with physical and magic parts is one row, side by side (newRow = false for the 2nd part).
+const FLOAT_LIFE = 3.0, FLOAT_FADE = 0.8, FLOAT_STACK = 3, FLOAT_GAP = 15, FLOAT_RISE = 10;
+let floaterRow = 0;
+function floater(t, text, color, dx = 0, newRow = true) {
+  const y = t.y - radius(t);
+  if (newRow) {
+    const live = floaters.filter(f => f.unit === t && f.t < FLOAT_LIFE - FLOAT_FADE);
+    const rows = [...new Set(live.map(f => f.row))].sort((a, b) => b - a);   // newest first
+    let top = y;
+    rows.forEach((row, i) => {
+      const parts = live.filter(f => f.row === row);
+      const ny = Math.min(parts[0].y, top - FLOAT_GAP);
+      parts.forEach(f => { f.y = ny; if (i >= FLOAT_STACK - 1) f.t = FLOAT_LIFE - FLOAT_FADE; });
+      top = ny;
+    });
+    floaterRow++;
+  }
+  floaters.push({ unit: t, row: floaterRow, x: t.x + dx, y, text, color, t: 0 });
 }
 
 // One attack = one hit roll, then a physical and/or magic component based on class scaling.
@@ -137,7 +156,7 @@ function dealHit(src, tgt) {
   }
   parts.forEach((p, i) => {
     tgt.hp = Math.max(0, tgt.hp - p.dmg);
-    floater(tgt, `-${p.dmg}`, FX_COLORS[p.type], (i - (parts.length - 1) / 2) * 22);
+    floater(tgt, `-${p.dmg}`, FX_COLORS[p.type], (i - (parts.length - 1) / 2) * 22, i === 0);
   });
   if (!alive(tgt)) log(`${src.name} defeated ${tgt.name}`, SIDE_COLORS[src.side]);
 }
@@ -364,8 +383,8 @@ function renderBoards() {
 function update(dt) {
   beams.forEach(b => (b.t += dt));
   beams = beams.filter(b => b.t < 0.35);
-  floaters.forEach(f => { f.t += dt; f.y -= 30 * dt; });
-  floaters = floaters.filter(f => f.t < 0.9);
+  floaters.forEach(f => { f.t += dt; f.y -= FLOAT_RISE * dt; });
+  floaters = floaters.filter(f => f.t < FLOAT_LIFE);
 
   if (winner !== null) {
     intermission -= dt;
@@ -458,7 +477,7 @@ function draw() {
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
   for (const f of floaters) {
-    ctx.globalAlpha = 1 - f.t / 0.9;
+    ctx.globalAlpha = Math.min(1, (FLOAT_LIFE - f.t) / FLOAT_FADE);
     ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
     ctx.strokeText(f.text, f.x, f.y);
     ctx.fillStyle = f.color;
