@@ -12,7 +12,7 @@ Runs in any browser, and as custom firmware on the [**GeekMagic SmallTV Ultra**]
 - **Random characters:** class, one of up to 4 sprite designs, 24 attribute points and 3 items from a 26-item table.
 - **Physical and magic damage** (blue / yellow numbers), armor and resistance, hit chance, heals, life drain, taunts, kiting.
 - **Rounds:** sudden death after 45 s, time limit at 120 s.
-- **Leaderboard and loser board**, saved between sessions.
+- **Leaderboard and loser board**, saved between sessions (on the device, every 20 minutes).
 - **Title and leaderboard screens:** every 200 rounds the arena pauses for the title screen, then the leaderboard, 10 s each with a countdown and Pause (adjustable in the browser).
 - **Browser pages:** home page, arena (with a settings view), and a sprite gallery showing every design enlarged.
 - **SmallTV Ultra firmware:** the game on the device screen, a web UI (live view, stats, boards, controls), GIF/JPG upload and display, Wi-Fi setup hotspot, and over-the-air firmware updates.
@@ -166,7 +166,7 @@ Open `browser/index.html` (home page; the game is `browser/arena.html`, the spri
 3. Under **Firmware**, choose the newest file in `esp/release/`, click **Update**, and wait about a minute. Do not use the FileSystem option.
 4. The device reboots and shows **Forever Arena** with its version, then its hotspot name **ForeverArena-XXXX**. Join that network and open `http://192.168.4.1`.
 
-Optional: check the file before uploading. `md5 esp/release/forever-arena-v0.4.3.bin` (macOS) or `md5sum …` (Linux) should match the MD5 listed for that version in [`CHANGELOG.md`](CHANGELOG.md).
+Optional: check the file before uploading. `md5 esp/release/forever-arena-v0.4.4.bin` (macOS) or `md5sum …` (Linux) should match the MD5 listed for that version in [`CHANGELOG.md`](CHANGELOG.md).
 
 The stock firmware's hotspot may turn off a few minutes after power-up; power-cycle the device and upload right away.
 
