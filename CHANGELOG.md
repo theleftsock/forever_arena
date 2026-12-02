@@ -4,13 +4,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
-## [0.4.4] - 2026-12-02 (firmware)
-
-Release image: `esp/release/forever-arena-v0.4.4.bin` (MD5 `d9184266c698236e0319e2ca3c200880`, 451,504 bytes).
-
-### Changed
-- Boards and the round count are saved at most every 20 minutes (was 5) to reduce flash writes. Unplugging loses up to 20 minutes of progress.
-
 ## [0.4.3] - 2026-12-02 (firmware)
 
 Release image: `esp/release/forever-arena-v0.4.3.bin` (MD5 `fdd40b9bc2da2d3c4cab0d9b9bda01b7`, 451,504 bytes).

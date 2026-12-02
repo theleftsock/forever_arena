@@ -20,10 +20,9 @@ uint16_t titleEvery = TITLE_EVERY_DEFAULT;
 static uint32_t titleShownFor = 0;   // round the break last ran after (runs once per multiple)
 
 static const char* BOARDS_FILE = "/fa_boards.txt";
-// Boards (and the round count) are written at most once per BOARDS_SAVE_MS to limit flash wear
-// (a round ends every ~30 s, every ~4 s at 8x): about 72 writes a day. Up to this much progress is
-// lost on power loss.
-static const uint32_t BOARDS_SAVE_MS = 20UL * 60 * 1000;
+// Boards are written at most once per BOARDS_SAVE_MS to limit flash wear (a round ends every ~30 s,
+// every ~4 s at 8x). Up to this much board progress is lost on power loss.
+static const uint32_t BOARDS_SAVE_MS = 5UL * 60 * 1000;
 static bool boardsDirty = false;
 static uint32_t lastSaveMs = 0;
 static uint16_t floaterRow = 0;

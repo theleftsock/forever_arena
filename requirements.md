@@ -243,7 +243,7 @@ tools/               venv, PlatformIO toolchain (core_dir), sims and test harnes
 - E-15a: `esp/src/sprites.h` is generated from the browser sprite files: `node tools/sprites/gen_sprites_h.js > esp/src/sprites.h`. Sprite maps are stored in flash (`PROGMEM`).
 - E-16: Rendering uses a 240×24 strip buffer (11.5 KB) redrawn top to bottom each frame (no full frame buffer; ESP8266 RAM is ~80 KB). Frame cap ~30 fps.
 - E-17: Winner banner shows the winning team and the web address.
-- E-18: Leaderboard (top 20) and loser board (last 20) persist in LittleFS (`/fa_boards.txt`, ~3 KB), written with the round count at most once every 20 minutes to limit flash wear (about 72 writes a day; up to 20 minutes of board changes and rounds lost on power loss). All game state is fixed-size; nothing grows with uptime.
+- E-18: Leaderboard (top 20) and loser board (last 20) persist in LittleFS (`/fa_boards.txt`, ~3 KB), written at most once every 5 minutes to limit flash wear (up to 5 minutes of board changes lost on power loss). All game state is fixed-size; nothing grows with uptime.
 
 ### 14.6 Web UI
 - E-19: `/` (also in hotspot mode): controls page. Shows firmware version, round, champion and wins, paused / break / image state (polls `/api/status` every 2 s). Buttons: Pause/Resume, speed 1/2/4/8x (8x default), New Teams, Clear Boards. Links to `/images`, `/wifi`, `/update`. No live arena drawing; `/api/state` (full JSON) stays for tools.
