@@ -4,39 +4,65 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
-### Added (leaderboard screen)
-- Browser: after the title screen's countdown, a full-window leaderboard screen (top 15) shows for the same countdown, with Pause and Enter the Arena, then the arena starts. The home page goes to it too (`arena.html#leaders`). Enter the Arena on the title screen skips both.
-- Browser: countdown length is a setting (default 15 s, 1–300).
+## [0.4.3] - 2026-12-02 (firmware)
 
-### Changed (title screen)
-- Browser: the title screen shows after rounds that are multiples of the setting (the round number on screen), instead of counting battles since the page loaded.
-
-### Added (new classes)
-- Browser: four hero classes, each with a sprite (no alternate designs yet) and items:
-  - Robot (melee): HP 170, armor 12, res 1, speed 50, phys 11. Heavy plating, weak to magic, slow.
-  - Skeleton (melee): HP 120, armor 8, res 2, speed 70, phys 12, attack every 0.8 s. Fast and fragile.
-  - Skeleton Mage (ranged magic): HP 85, armor 4, res 8, mag 12, range 190. Long-range glass cannon.
-  - Necromancer (ranged magic): HP 95, armor 2, res 7, mag 9, range 160. Heals 35% of the damage it deals.
-- Browser: Summoner hero (uses the mage sprites): HP 95, armor 2, res 6, mag 6, range 170. Keeps its distance and every 4 s summons a sphere (up to 2 at once) that rushes the nearest enemy and hits for physical damage; spheres last 10 s, scale with the Summoner's magic, and vanish when it dies. At the cap it fires a weak orb. Spheres don't count toward winning, aren't healed, and are drawn as team-colored balls.
-- Browser: Slime absorbs summoned spheres: it runs straight over them without being pushed or slowed, destroying any it touches, and a sphere that hits it is destroyed and does no damage (shown as "absorbed"); and its physical damage is up 10% (14 → 15.4). Arena win rate 35% → 55%.
-- Browser: Warded Shield (armor slot; Warrior, Tank, Robot): res +6, armor +2, speed −6, and 30% less damage from summoned creatures.
-- Browser: Summoner spheres hit for magic damage (was physical), so resistance reduces it.
-- Browser: Giant Skull monster (melee, physical and magic damage): HP 300, armor 8, res 8, phys 16, mag 8. Advantage: life drain, heals 40% of the damage it deals. Wins ~60% against a fresh random team.
-- Browser: life drain (`drain` stat): the attacker heals that fraction of the damage it actually deals, shown as a heal number.
+Release image: `esp/release/forever-arena-v0.4.3.bin` (MD5 `fdd40b9bc2da2d3c4cab0d9b9bda01b7`, 451,504 bytes).
 
 ### Changed
-- Browser: monster damage raised ~14% (Dragon mag 21→24, Minotaur phys 22→25, Golem phys 19→22, Slime phys 12→14 / mag 11→13); each now wins ~60% against a fresh random team.
-- Browser: damage, heal and miss numbers last 3 s, rise slower, and share one stack of up to 3 rows per character without overlapping.
-- Browser: default speed 4x (was 8x).
-- Browser: home page tagline removed.
-- Browser: home page title font is Grenze Gotisch (was Jacquarda Bastarda 9); the five sprites under it are picked at random on each load from every hero design, monster and the summoned sphere.
-- Browser: summoned sphere is a small yellow creature with two legs (feet in team color), drawn at 0.5x, and shown on the sprite gallery.
+- Device screen: the version label moved up and left, next to the arena circle, and is 20% larger (the built-in font scaled 1.2×).
+
+## [0.4.2] - 2026-12-02 (firmware)
+
+Release image: `esp/release/forever-arena-v0.4.2.bin` (MD5 `3fef176281216a49478ff7f2ab574823`, 451,264 bytes).
+
+### Changed
+- The device's web page (`/`) is now a controls page: firmware version, round, champion, Pause, speed, New Teams, Clear Boards (no confirmation), and links to Images, Wi-Fi and Firmware update. The live arena drawing, team cards, boards and log are gone from it; the game is on the device screen. New `/api/status` endpoint for it; `/api/state` stays for tools.
+
+## [0.4.1] - 2026-12-02 (firmware)
+
+Release image: `esp/release/forever-arena-v0.4.1.bin` (MD5 `bb2ad27dda50d3c205f06ff0cbf1d161`, 453,152 bytes).
 
 ### Added
-- Browser: home page counts down 15 s to the arena, with a Pause button.
-- Browser: team names add adjectives Steel, Stone, White, Black, Tamed and nouns Monkeys, Pirates, Torches, Cats, Dogs, Storms, Gorillas.
-- Browser: every 50 battles (adjustable in settings) the title screen shows over the arena; its countdown (or Enter the Arena) returns to the game, and Pause holds it.
-- Browser: settings view (`arena.html#settings`, opened from the home page and the arena's Settings button): title screen every N rounds (0 = off), Clear Leaderboard, Clear Loser Board, and Reset Round Counter. Saved in localStorage. It is part of the arena page so it works when the files are opened directly in Firefox, which gives each local file its own storage. The Clear Boards button moved off the arena page.
+- Firmware version shown small and gray in the bottom-right corner of the device screen.
+- The boards file records the firmware version that wrote it (`V|0.4.1`). On the first boot of a different version the round count starts over at 1; the leaderboard and loser board are kept.
+
+## [0.4.0] - 2026-12-02 (firmware and browser)
+
+Release image: `esp/release/forever-arena-v0.4.0.bin` (MD5 `03c365ef7b86bc82af30528b0078e23b`, 453,008 bytes).
+
+The firmware now runs the same game as the browser: everything below except the browser-only pages and settings.
+
+### Added
+- Hero classes, each with its own sprite and items:
+  - Robot (melee): HP 170, armor 12, res 1, speed 50, phys 11. Heavy plating, weak to magic, slow.
+  - Skeleton (melee): HP 120, armor 8, res 2, speed 70, phys 12, attacks every 0.8 s. Fast and fragile.
+  - Skeleton Mage (ranged magic): HP 85, armor 4, res 8, mag 12, range 190. Long-range glass cannon.
+  - Necromancer (ranged magic): HP 95, armor 2, res 7, mag 9, range 160. Heals 35% of the damage it deals.
+  - Summoner (uses the mage sprites): HP 95, armor 2, res 6, mag 6, range 170. Keeps its distance and every 4 s summons a sphere (up to 2 at once); at the cap it fires a weak orb.
+- Summoned spheres: small yellow creatures with two legs (feet in team color), drawn at 0.5× hero size. They rush the nearest enemy and hit for magic damage, scale with the Summoner's magic, last 10 s and vanish when the Summoner dies. They don't count toward winning and aren't healed.
+- Giant Skull monster (melee, physical and magic damage): HP 300, armor 8, res 8, phys 16, mag 8. Advantage: life drain, heals 40% of the damage it deals.
+- Life drain (`drain` stat): the attacker heals that share of the damage it actually deals, shown as a heal number.
+- Warded Shield (armor; Warrior, Tank, Robot): res +6, armor +2, speed −6, and 30% less damage from summoned creatures.
+- Browser title screen break: after every round whose number is a multiple of the setting (default 200), the home page shows over the arena with a countdown and Pause, then a full-window leaderboard (top 15) for the same countdown, then the next battle. Enter the Arena skips ahead. The home page on its own counts down into the arena the same way (`arena.html#leaders`).
+- Browser settings view (`arena.html#settings`, from the arena's Settings button or the home page): title screen every N rounds (0 = off), countdown length (default 10 s, 1–300), Clear Leaderboard, Clear Loser Board, Reset Round Counter. It is part of the arena page so it works when the files are opened directly in Firefox, which gives each local file its own storage. `settings.html` redirects there.
+- Sprite gallery: the new classes, the Giant Skull and the summoned sphere.
+- Team names: adjectives Steel, Stone, White, Black, Tamed; nouns Monkeys, Pirates, Torches, Cats, Dogs, Storms, Gorillas.
+- Firmware: title and leaderboard break on the device screen. After every 200th round the screen shows the title (Forever Arena with five random sprites) for 10 s, then the top 12 of the leaderboard for 10 s, then the next battle. Pause in the web UI holds the countdown; the web UI shows which screen is up.
+- Firmware: web UI knows the new classes and the Giant Skull; summoned spheres show as small yellow dots ringed in the team color.
+- `tools/sprites/gen_sprites_h.js` handles classes that share another class's designs (the Summoner uses the Mage's).
+
+### Changed
+- Monster damage raised ~14%: Dragon mag 21 → 24, Minotaur phys 22 → 25, Golem phys 19 → 22, Slime phys 12 → 15.4 / mag 11 → 13.
+- Slime absorbs summoned spheres: it runs straight over them without being pushed or slowed and destroys any it touches; a sphere that hits it does no damage (shown as "absorbed").
+- Damage, heal and miss numbers last 3 s, rise slower, and share one stack of up to 3 rows per character.
+- Browser defaults: speed 8x, title and leaderboard break every 200 rounds, countdown 10 s. Saved settings are kept; change them in the settings view.
+- Home page: title font Grenze Gotisch (was Jacquarda Bastarda 9); the five sprites under the title are picked at random from every hero design, monster and the summoned sphere; tagline removed.
+- The Clear Boards button moved from the arena page to the settings view.
+
+- Firmware: boards file entries keep up to 55 characters of roster text (was 47) so two long class names fit.
+
+### Balance
+Firmware native simulation matches the browser: each monster wins 54–69% against 400 fresh teams (browser 56–67%). 10,000-round browser arena simulation: hero pairs win 4–68% depending on the pairing (Summoner with a ranged partner is strongest, Summoner with a Healer or Tank weakest); monsters win 43–63%.
 
 ## [0.3.0] - 2026-11-28 (firmware and browser)
 

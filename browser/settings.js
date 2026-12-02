@@ -5,8 +5,8 @@ const STORE_KEY = 'forever-arena-v1';            // boards: { leaders, losers, r
 const SETTINGS_KEY = 'forever-arena-settings';   // settings below
 
 const SETTINGS_DEFAULTS = {
-  titleEvery: 50,   // title screen after rounds that are multiples of this; 0 = never
-  countdown: 15,    // seconds on the title screen, then the same on the leaderboard screen
+  titleEvery: 200,  // title screen after rounds that are multiples of this; 0 = never
+  countdown: 10,    // seconds on the title screen, then the same on the leaderboard screen
 };
 
 function loadSettings() {

@@ -8,19 +8,24 @@ vm.createContext(ctx);
 vm.runInContext(B('sprites.js') + B('sprite-variants.js') +
   ';this.SPRITES=SPRITES;this.SPRITE_VARIANTS=SPRITE_VARIANTS;this.SPRITE_MONSTERS=SPRITE_MONSTERS;', ctx);
 
-const ORDER = ['warrior', 'tank', 'archer', 'mage', 'healer', 'dragon', 'minotaur', 'golem', 'slime'];
-const sprites = [], first = [], count = [];
+// Same order as ClassId in esp/src/data.h.
+const ORDER = ['warrior', 'tank', 'archer', 'mage', 'healer', 'robot', 'skeleton', 'skeletonMage', 'summoner', 'necromancer',
+               'dragon', 'minotaur', 'golem', 'slime', 'skull', 'sphere'];
+const SPRITE_AS = { summoner: 'mage' };   // classes that reuse another class's designs (CLASSES[cls].spriteAs)
+const sprites = [], first = {}, count = {};
 for (const cls of ORDER) {
+  if (SPRITE_AS[cls]) continue;
   // design A (in-game default) first, then variants B-D in sprite-variants.js order (same as browser spriteKeys)
-  const designs = ctx.SPRITES[cls]
-    ? [['A', ctx.SPRITES[cls]], ...Object.entries(ctx.SPRITE_VARIANTS[cls] || {})]
-    : [['A', ctx.SPRITE_MONSTERS[cls]]];
-  first.push(sprites.length); count.push(designs.length);
+  const a = ctx.SPRITES[cls] || ctx.SPRITE_MONSTERS[cls];
+  if (!a) throw new Error(`no sprite for ${cls}`);
+  const designs = [['A', a], ...Object.entries(ctx.SPRITE_VARIANTS[cls] || {})];
+  first[cls] = sprites.length; count[cls] = designs.length;
   for (const [name, rows] of designs) {
     if (rows.length !== 12 || rows.some(r => r.length !== 12)) throw new Error(`${cls} ${name} is not 12x12`);
     sprites.push({ cls, name, rows });
   }
 }
+for (const [cls, as] of Object.entries(SPRITE_AS)) { first[cls] = first[as]; count[cls] = count[as]; }
 
 const out = [];
 out.push('#pragma once');
@@ -32,8 +37,9 @@ out.push('#include <Arduino.h>');
 out.push('#include "data.h"', '');
 out.push(`constexpr int SPRITE_TOTAL = ${sprites.length};`);
 out.push(`// Per class (ClassId order): index of design A in SPRITE_DATA, and number of designs.`);
-out.push(`constexpr uint8_t SPRITE_FIRST[CLS_COUNT] = { ${first.join(', ')} };`);
-out.push(`constexpr uint8_t SPRITE_DESIGNS[CLS_COUNT] = { ${count.join(', ')} };`, '');
+out.push(`// The Summoner shares the Mage's designs.`);
+out.push(`constexpr uint8_t SPRITE_FIRST[CLS_COUNT] = { ${ORDER.map(c => first[c]).join(', ')} };`);
+out.push(`constexpr uint8_t SPRITE_DESIGNS[CLS_COUNT] = { ${ORDER.map(c => count[c]).join(', ')} };`, '');
 out.push('static const char SPRITE_DATA[SPRITE_TOTAL][12][13] PROGMEM = {');
 for (const s of sprites) {
   out.push(`  { // ${s.cls} ${s.name}`);

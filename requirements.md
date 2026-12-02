@@ -30,7 +30,7 @@ Browser:
 
 ## 5. Random Generation
 - R-12: Team name = "The {adjective} {noun}". Character name = random syllable pair.
-- R-13: Each character gets a random class (uniform over the 5 hero classes; monsters are never rolled for teams).
+- R-13: Each character gets a random class (uniform over the 10 hero classes: Warrior, Tank, Archer, Mage, Healer, Robot, Skeleton, Skeleton Mage, Summoner, Necromancer; monsters and summoned spheres are never rolled for teams). Class, monster and item numbers: `browser/data.js` and the README tables.
 - R-14: Each character gets **24 attribute points** randomly distributed (one at a time, uniform) across: `speed`, `phys`, `mag`, `acc`.
 - R-15: Each character gets 1 random armor, 1 random item and 1 random weapon from items allowed for its class (see §9).
 
@@ -169,10 +169,10 @@ Values before attribute points and items.
 - R-30: Arrows drawn blue, magic orbs yellow.
 - R-30a: 4-column grid layout: arena canvas | teams + log | leaderboard | loser board. Columns scale with window width (arena ≈ 2.2 : 1.3 : 1 : 1); canvas scales to its column, capped to viewport height. Collapses to 2 columns under 1200 px and 1 column under 720 px.
 - R-31: Side panel: controls, color legend, both teams' members with items, attribute points and derived stats, combat log.
-- R-32: Controls: New Teams, Pause/Resume, speed 1x/2x/4x/8x (default 4x), Settings (opens the settings view, `arena.html#settings`).
-- R-32a: After every round whose number is a multiple of N (setting, default 50, 0 = off) the arena shows the title screen (`index.html`) over the game, which waits. When the title screen's countdown (R-32c) ends, the leaderboard screen (top 15, with the same countdown, Pause and Enter the Arena) shows, then the next battle starts. Enter the Arena on the title screen skips both.
-- R-32c: The home page counts down (countdown setting; Firefox opened from files can't read it and uses 15 s) with a Pause/Resume button, then opens the arena with the leaderboard screen first (`arena.html#leaders`). Inside the arena's title break it hands back to the arena, which shows the leaderboard screen.
-- R-32b: Settings view inside the arena page (`arena.html#settings`, linked from the home page and the arena's Settings button; `settings.html` redirects there): title screen every N rounds, countdown seconds (default 15, 1–300; used by the title and leaderboard screens), Clear Leaderboard, Clear Loser Board, Reset Round Counter (next battle is round 1). Saved in localStorage. It is part of the arena page, not a separate file, because Firefox gives each local file its own storage.
+- R-32: Controls: New Teams, Pause/Resume, speed 1x/2x/4x/8x (default 8x), Settings (opens the settings view, `arena.html#settings`).
+- R-32a: After every round whose number is a multiple of N (setting, default 200, 0 = off) the arena shows the title screen (`index.html`) over the game, which waits. When the title screen's countdown (R-32c) ends, the leaderboard screen (top 15, with the same countdown, Pause and Enter the Arena) shows, then the next battle starts. Enter the Arena on the title screen skips both.
+- R-32c: The home page counts down (countdown setting; Firefox opened from files can't read it and uses 10 s) with a Pause/Resume button, then opens the arena with the leaderboard screen first (`arena.html#leaders`). Inside the arena's title break it hands back to the arena, which shows the leaderboard screen.
+- R-32b: Settings view inside the arena page (`arena.html#settings`, linked from the home page and the arena's Settings button; `settings.html` redirects there): title screen every N rounds, countdown seconds (default 10, 1–300; used by the title and leaderboard screens), Clear Leaderboard, Clear Loser Board, Reset Round Counter (next battle is round 1). Saved in localStorage. It is part of the arena page, not a separate file, because Firefox gives each local file its own storage.
 - R-33: Canvas shows round number, timer, sudden-death indicator and winner banner.
 
 ## 12. Future Work
@@ -246,7 +246,9 @@ tools/               venv, PlatformIO toolchain (core_dir), sims and test harnes
 - E-18: Leaderboard (top 20) and loser board (last 20) persist in LittleFS (`/fa_boards.txt`, ~3 KB), written at most once every 5 minutes to limit flash wear (up to 5 minutes of board changes lost on power loss). All game state is fixed-size; nothing grows with uptime.
 
 ### 14.6 Web UI
-- E-19: `/` (also in hotspot mode; hotspot mode shows an optional link to the Wi-Fi page): live arena view (polls `/api/state` every 500 ms), both teams with items, attribute points and derived stats, leaderboard, loser board, log, and controls (pause, 1/2/4/8x with 8x default, new teams, clear boards).
+- E-19: `/` (also in hotspot mode): controls page. Shows firmware version, round, champion and wins, paused / break / image state (polls `/api/status` every 2 s). Buttons: Pause/Resume, speed 1/2/4/8x (8x default), New Teams, Clear Boards. Links to `/images`, `/wifi`, `/update`. No live arena drawing; `/api/state` (full JSON) stays for tools.
+- E-19b: The firmware version is drawn in gray at the bottom right of the arena screen, just outside the circle, at 1.2× the built-in font size. The boards file stores the version that wrote it; on the first boot of a different version the round count resets to 0 (next battle is round 1) and the boards are kept.
+- E-19a: Title and leaderboard break on the device screen: after every round whose number is a multiple of 200 (`TITLE_EVERY_DEFAULT`), the screen shows the title ("Forever Arena" with five random sprites) for 10 s (`BREAK_SECONDS`), then the top 12 leaderboard entries for 10 s, then the next battle starts. The countdown is real time; Pause holds it. `/api/state` reports it as `brk` (1 title, 2 leaderboard) and the web page says which screen is up.
 - E-20: `GET /api/state` (JSON game state), `GET /api/cmd?c=pause|speed&v=N|new|clear|reboot`, `GET /api/info` (version, free OTA space, free heap, largest free block, heap fragmentation %, uptime).
 - E-21: No authentication (same as stock firmware); intended for a home network.
 - E-21a: Arena page shows when the screen is displaying an image, with a "Show arena" button.

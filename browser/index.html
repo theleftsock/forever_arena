@@ -92,12 +92,12 @@ requestAnimationFrame(frame);
 // Shown inside the arena's title break (an iframe): tells the arena to carry on instead, and the
 // links act on the whole window. Pause stops the count; the arena waits while it is paused.
 // Seconds: ?countdown= from the arena's title break, else the saved setting (shared storage in
-// Chrome; Firefox keeps each local file's storage apart, so there it falls back to 15).
+// Chrome; Firefox keeps each local file's storage apart, so there it falls back to 10).
 const COUNTDOWN = (() => {
   const q = +new URLSearchParams(location.search).get('countdown');
   if (q >= 1) return q;
   try { const s = JSON.parse(localStorage.getItem('forever-arena-settings') || '{}'); if (s.countdown >= 1) return s.countdown; } catch { }
-  return 15;
+  return 10;
 })();
 const TITLE_DONE = 'forever-arena:title-done';   // countdown ended: arena shows the leaderboard screen
 const TITLE_SKIP = 'forever-arena:title-skip';   // Enter the Arena: arena carries on straight away

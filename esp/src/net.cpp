@@ -33,47 +33,36 @@ button,input[type=submit]{padding:4px 10px;margin:0 4px 4px 0;cursor:pointer}but
 .stats{font:11px monospace}ol{margin:0;padding-left:22px}li{margin-bottom:4px}.champ{color:#b8860b;font-weight:bold}
 #log{font:12px monospace;border:1px solid #ddd;padding:6px;max-height:200px;overflow-y:auto}
 canvas{border:1px solid #ddd;width:100%;max-width:360px;aspect-ratio:1}
-label{display:block;margin:8px 0 2px}input[type=text],input[type=password],select{width:100%;max-width:320px;padding:4px}
-</style></head><body><nav><a href="/">Arena</a><a href="/images">Images</a><a href="/wifi">Wi-Fi</a><a href="/update">Firmware update</a></nav>
+ul.links{padding-left:18px}ul.links li{margin-bottom:6px}label{display:block;margin:8px 0 2px}input[type=text],input[type=password],select{width:100%;max-width:320px;padding:4px}
+</style></head><body><nav><a href="/">Controls</a><a href="/images">Images</a><a href="/wifi">Wi-Fi</a><a href="/update">Firmware update</a></nav>
 )HTML";
 
+// Controls page: status line and buttons, no live arena drawing (the game is on the device screen).
 static const char PAGE_INDEX[] PROGMEM = R"HTML(
 <h1>Forever Arena</h1>
-<div class="grid">
-<div><canvas id="c" width="240" height="240"></canvas>
+<p id="status" class="sub">Connecting…</p>
+<h2>Game</h2>
 <div><button id="pause">Pause</button><button data-s="1" class="sp">1x</button><button data-s="2" class="sp">2x</button>
-<button data-s="4" class="sp">4x</button><button data-s="8" class="sp on">8x</button><button id="new">New Teams</button></div>
-<div class="sub" id="ver"></div></div>
-<div><div id="teams"></div><div id="log"></div></div>
-<div><h2>Leaderboard</h2><ol id="leaders"></ol><button id="clear">Clear Boards</button></div>
-<div><h2>Loser Board</h2><ol id="losers"></ol></div>
-</div>
+<button data-s="4" class="sp">4x</button><button data-s="8" class="sp">8x</button></div>
+<div><button id="new">New Teams</button><button id="clear">Clear Boards</button></div>
+<h2>Pages</h2>
+<ul class="links"><li><a href="/images">Images</a> <span class="sub">upload and show GIF / JPG files on the screen</span></li>
+<li><a href="/wifi">Wi-Fi</a> <span class="sub">join a Wi-Fi network (optional)</span></li>
+<li><a href="/update">Firmware update</a> <span class="sub">upload a new .bin</span></li></ul>
 <script>
-const SIDE=['#2a9d4b','#c0392b'],G='WTAMHDNGS',LBL=['Warrior','Tank','Archer','Mage','Healer','Dragon','Minotaur','Golem','Slime'];
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cmd=q=>fetch('/api/cmd?'+q).then(poll);
 $('pause').onclick=()=>cmd('c=pause');$('new').onclick=()=>cmd('c=new');
-$('clear').onclick=()=>confirm('Clear both boards?')&&cmd('c=clear');
+$('clear').onclick=()=>cmd('c=clear');
 document.querySelectorAll('.sp').forEach(b=>b.onclick=()=>cmd('c=speed&v='+b.dataset.s));
-function draw(s){const c=$('c').getContext('2d'),k=110/296;c.fillStyle='#fff';c.fillRect(0,0,240,240);
-c.beginPath();c.arc(120,120,110,0,7);c.lineWidth=2;c.stroke();c.textAlign='center';c.textBaseline='middle';
-for(const u of s.units){const x=120+(u.x-320)*k,y=120+(u.y-320)*k;
-if(u.hp<=0){c.fillStyle='#999';c.font='12px sans-serif';c.fillText('x',x,y);continue}
-const r=u.cls>4?13:7,w=r*2+2;c.fillStyle=SIDE[u.side];c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='#fff';c.font='bold '+(u.cls>4?14:9)+'px sans-serif';c.fillText(G[u.cls],x,y+1);
-c.fillStyle='#ddd';c.fillRect(x-w/2,y-r-5,w,2);c.fillStyle='#2ecc71';c.fillRect(x-w/2,y-r-5,w*u.hp/u.max,2)}
-c.fillStyle='#111';c.font='11px sans-serif';c.textAlign='left';c.fillText('R'+s.round+' '+s.t.toFixed(0)+'s',4,10);
-if(s.winner>=0){c.textAlign='center';c.font='bold 16px sans-serif';c.fillStyle=SIDE[s.winner];c.fillText(s.teams[s.winner].name+' win!',120,120)}}
-function poll(){return fetch('/api/state').then(r=>r.json()).then(s=>{draw(s);
-$('ver').innerHTML='Firmware '+s.v+(s.ap?' — hotspot mode (<a href="/wifi">join a Wi-Fi network</a> is optional)':'')+(s.safe?' — SAFE MODE (game stopped after repeated resets)':'')+
-(s.showing?` — screen is showing <b>${esc(s.showing)}</b>, arena paused <button onclick="fetch('/api/show?f=').then(poll)">Show arena</button>`:'');
-$('pause').textContent=s.paused?'Resume':'Pause';document.querySelectorAll('.sp').forEach(b=>b.classList.toggle('on',+b.dataset.s===s.speed));
-$('teams').innerHTML=s.teams.map((t,i)=>`<h2 style="color:${SIDE[i]}">${i?'Challenger':'Champion'}: ${esc(t.name)} — ${t.wins}W</h2>`+
-t.m.map(m=>`<div class="unit" style="border-color:${SIDE[i]}"><b>${esc(m.name)}</b> — ${LBL[m.cls]}<div class="sub">${m.items.map(esc).join(' · ')||'monster: no items'}<br>points: SPD ${m.a[0]} PHY ${m.a[1]} MAG ${m.a[2]} ACC ${m.a[3]}</div>
-<div class="stats">HP ${m.s.hp} ARM ${m.s.armor} RES ${m.s.res} SPD ${m.s.speed}<br>PHY ${m.s.phys} MAG ${m.s.mag} HIT ${m.s.hit}% RNG ${m.s.range} CD ${m.s.cd}s</div></div>`).join('')).join('');
-$('leaders').innerHTML=s.leaders.map(e=>`<li class="${e.champ?'champ':''}">${esc(e.name)} — ${e.wins}W${e.champ?' ★':''}<div class="sub">${esc(e.roster)}</div></li>`).join('')||'<li class="sub">No winners yet</li>';
-$('losers').innerHTML=s.losers.map(e=>`<li>${esc(e.name)} — ${e.wins}W, lost to ${esc(e.by)} (R${e.round})<div class="sub">${esc(e.roster)}</div></li>`).join('')||'<li class="sub">No losers yet</li>';
-$('log').innerHTML=s.log.map(l=>`<div>${esc(l)}</div>`).join('')}).catch(()=>{})}
-poll();setInterval(poll,500);
+function poll(){return fetch('/api/status').then(r=>r.json()).then(s=>{
+$('status').innerHTML=`Firmware ${esc(s.v)} · Round ${s.round} · Champion: ${esc(s.champ)} (${s.wins}W)`+
+(s.paused?' · <b>paused</b>':'')+(s.brk?' · screen is showing the '+(s.brk==1?'title':'leaderboard'):'')+
+(s.showing?` · screen is showing <b>${esc(s.showing)}</b> <button onclick="fetch('/api/show?f=').then(poll)">Show arena</button>`:'')+
+(s.ap?' · hotspot mode':'')+(s.safe?' · <b>SAFE MODE</b> (game stopped after repeated resets)':'');
+$('pause').textContent=s.paused?'Resume':'Pause';
+document.querySelectorAll('.sp').forEach(b=>b.classList.toggle('on',+b.dataset.s===s.speed))}).catch(()=>{})}
+poll();setInterval(poll,2000);
 </script></body></html>)HTML";
 
 static const char PAGE_UPDATE[] PROGMEM = R"HTML(
@@ -150,13 +139,30 @@ static void jsonStr(String& o, const char* s) {   // names come from fixed table
 }
 
 // ---------------------------------------------------------------- handlers
+// Small status for the controls page.
+static void handleStatus() {
+  String o; o.reserve(200);
+  o += F("{\"v\":\"" FW_VERSION "\",\"safe\":"); o += appSafeMode ? 1 : 0;
+  o += F(",\"ap\":"); o += apMode ? 1 : 0;
+  o += F(",\"round\":"); o += roundNo;
+  o += F(",\"paused\":"); o += appPaused ? 1 : 0;
+  o += F(",\"speed\":"); o += appSpeed;
+  o += F(",\"brk\":"); o += breakScreen;
+  o += F(",\"champ\":"); jsonStr(o, teams[0].name);
+  o += F(",\"wins\":"); o += teams[0].wins;
+  o += F(",\"showing\":"); jsonStr(o, imageCurrent().c_str());
+  o += '}';
+  server.send(200, "application/json", o);
+}
+
+// Full game state (teams, units, boards, log) as JSON; not used by the pages, kept for tools.
 static void handleState() {
   // Streamed in ~700-byte chunks to keep peak heap low (GIF playback needs ~24 KB).
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
   String o; o.reserve(800);
   auto flush = [&o](bool force) { if (force || o.length() > 700) { server.sendContent(o); o = ""; } };
-  char buf[64];
+  char buf[96];
   o += F("{\"v\":\"" FW_VERSION "\",\"safe\":"); o += appSafeMode ? 1 : 0;
   o += F(",\"round\":"); o += roundNo;
   o += F(",\"t\":"); o += String(elapsed, 1);
@@ -164,6 +170,7 @@ static void handleState() {
   o += F(",\"ap\":"); o += apMode ? 1 : 0;
   o += F(",\"speed\":"); o += appSpeed;
   o += F(",\"winner\":"); o += (int)winner;
+  o += F(",\"brk\":"); o += breakScreen;
   o += F(",\"showing\":"); jsonStr(o, imageCurrent().c_str());
   o += F(",\"teams\":[");
   for (int t = 0; t < 2; t++) {
@@ -196,8 +203,8 @@ static void handleState() {
   o += F("],\"units\":[");
   for (int i = 0; i < nUnits; i++) {
     const Unit& u = units[i];
-    snprintf(buf, sizeof buf, "%s{\"x\":%.0f,\"y\":%.0f,\"hp\":%.0f,\"max\":%.0f,\"side\":%u,\"cls\":%u}",
-             i ? "," : "", u.x, u.y, u.hp, u.st[ST_MAXHP], u.side, u.cls);
+    snprintf(buf, sizeof buf, "%s{\"x\":%.0f,\"y\":%.0f,\"hp\":%.0f,\"max\":%.0f,\"side\":%u,\"cls\":%u,\"mn\":%u}",
+             i ? "," : "", u.x, u.y, u.hp, u.st[ST_MAXHP], u.side, u.cls, u.minion ? 1 : 0);
     o += buf;
   }
   flush(false);
@@ -479,9 +486,10 @@ void netBegin() {
     displayMessage("Wi-Fi setup", "Join hotspot:", apName, "then open", "http://" AP_IP_STR);
   }
 
-  server.on("/", HTTP_GET, [] { sendPage(PAGE_INDEX); });   // arena page, also in hotspot mode
+  server.on("/", HTTP_GET, [] { sendPage(PAGE_INDEX); });   // controls page, also in hotspot mode
   server.on("/arena", HTTP_GET, [] { sendPage(PAGE_INDEX); });
   server.on("/api/state", HTTP_GET, handleState);
+  server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/cmd", HTTP_GET, handleCmd);
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/wifi", HTTP_GET, handleWifiPage);

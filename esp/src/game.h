@@ -11,9 +11,16 @@ constexpr float SUDDEN_DEATH_AT = 45;   // s: damage ramps +4%/s, healing halved
 constexpr float TIME_LIMIT = 120;       // s: higher average HP % wins
 constexpr float INTERMISSION = 2.5f;    // s between rounds
 
-constexpr int MAX_UNITS = 4;
+// Title + leaderboard break: after each round that is a multiple of titleEvery, the screen shows the
+// title for BREAK_SECONDS, then the leaderboard for BREAK_SECONDS, then the next battle starts.
+constexpr int TITLE_EVERY_DEFAULT = 200;
+constexpr float BREAK_SECONDS = 10;
+enum BreakScreen : uint8_t { BRK_NONE, BRK_TITLE, BRK_LEADERS };
+
+// Up to 4 team members plus summoned spheres (2 per Summoner, at most 2 Summoners).
+constexpr int MAX_UNITS = 8;
 constexpr int MAX_PROJ = 24;
-constexpr int MAX_FLOAT = 32;
+constexpr int MAX_FLOAT = 48;
 constexpr int MAX_BEAM = 8;
 constexpr int MAX_LEADERS = 20;
 constexpr int MAX_LOSERS = 20;
@@ -46,15 +53,19 @@ struct Unit {
   int8_t target;       // unit index or -1
   int8_t strafeDir;
   int8_t facing;       // 1 right, -1 left
+  bool minion;         // summoned sphere: not a team member, removed when it dies or expires
+  int8_t owner;        // minion: summoning unit index
+  float life;          // minion: seconds left
+  float summonTimer;   // Summoner: seconds until the next summon
   bool alive() const { return hp > 0; }
 };
 
 struct Projectile { bool active; float x, y, angle; int8_t src, tgt; uint8_t kind; };
-struct Floater    { bool active; float x, y, t; char text[6]; uint8_t color; };
+struct Floater    { bool active; float x, y, t; char text[9]; uint8_t color; int8_t unit; uint16_t row; };
 struct Beam       { bool active; int8_t a, b; float t; };
 
-struct LeaderEntry { uint32_t id; char name[24]; uint16_t wins; char roster[48]; };
-struct LoserEntry  { char name[24]; uint16_t wins; char beatenBy[24]; uint32_t round; char roster[48]; };
+struct LeaderEntry { uint32_t id; char name[24]; uint16_t wins; char roster[56]; };
+struct LoserEntry  { char name[24]; uint16_t wins; char beatenBy[24]; uint32_t round; char roster[56]; };
 
 extern Team teams[2];
 extern Unit units[MAX_UNITS];
@@ -68,6 +79,8 @@ extern uint32_t roundNo;
 extern LeaderEntry leaders[MAX_LEADERS]; extern int nLeaders;
 extern LoserEntry losers[MAX_LOSERS];    extern int nLosers;
 extern char logLines[LOG_LINES][56];     extern int logHead;
+extern uint8_t breakScreen;              // BRK_*: set by gameUpdate between rounds, advanced by main loop
+extern uint16_t titleEvery;              // 0 = no title/leaderboard break
 
 void gameBegin();          // load boards, start first round
 void gameNewTeams();       // two fresh random teams

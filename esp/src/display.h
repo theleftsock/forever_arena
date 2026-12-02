@@ -9,6 +9,9 @@ void displayMessage(const char* title, const char* l1 = nullptr, const char* l2 
 void displayProgress(const char* title, int pct);
 // Draw one arena frame. footer is shown under the winner banner (e.g. the web UI address).
 void displayFrame(const char* footer, bool paused, int speed);
+// Title / leaderboard break screens. full = redraw everything; otherwise only the countdown line.
+void displayTitle(int secsLeft, bool paused, bool full);
+void displayLeaders(int secsLeft, bool paused, bool full);
 
 // Raw access for the image viewer, plus freeing / re-creating the 11.5 KB strip buffer
 // so GIF decoding has enough heap while an image is shown.

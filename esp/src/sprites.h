@@ -6,10 +6,11 @@
 #include <Arduino.h>
 #include "data.h"
 
-constexpr int SPRITE_TOTAL = 24;
+constexpr int SPRITE_TOTAL = 30;
 // Per class (ClassId order): index of design A in SPRITE_DATA, and number of designs.
-constexpr uint8_t SPRITE_FIRST[CLS_COUNT] = { 0, 4, 8, 12, 16, 20, 21, 22, 23 };
-constexpr uint8_t SPRITE_DESIGNS[CLS_COUNT] = { 4, 4, 4, 4, 4, 1, 1, 1, 1 };
+// The Summoner shares the Mage's designs.
+constexpr uint8_t SPRITE_FIRST[CLS_COUNT] = { 0, 4, 8, 12, 16, 20, 21, 22, 12, 23, 24, 25, 26, 27, 28, 29 };
+constexpr uint8_t SPRITE_DESIGNS[CLS_COUNT] = { 4, 4, 4, 4, 4, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1 };
 
 static const char SPRITE_DATA[SPRITE_TOTAL][12][13] PROGMEM = {
   { // warrior A
@@ -292,6 +293,62 @@ static const char SPRITE_DATA[SPRITE_TOTAL][12][13] PROGMEM = {
     "..KKKKKKKK..",
     "....KKKK....",
   },
+  { // robot A
+    ".....KK.....",
+    "....KYYK....",
+    "...KGGGGK...",
+    "...KGKRRK...",
+    "..KKGGGGKK..",
+    ".KGKTTTTKGK.",
+    ".KGKTYYTKGK.",
+    ".KGKTTTTKGK.",
+    "..KKGGGGKK..",
+    "...KGKKGK...",
+    "...KGKKGK...",
+    "....KKKK....",
+  },
+  { // skeleton A
+    "....KKKK....",
+    "...KWWWWK...",
+    "...KWKWKK...",
+    "...KWWWWK.G.",
+    "....KWKWK.G.",
+    "..KKTWTTKKG.",
+    ".KWKWTWTKYYY",
+    "..KKWTWTKWK.",
+    "...KTTTTK...",
+    "...KWKKWK...",
+    "...KWKKWK...",
+    "....KKKK....",
+  },
+  { // skeletonMage A
+    ".....KK.....",
+    "....KTTK....",
+    "...KTTTTKYY.",
+    "..KKKKKKKKY.",
+    "...KWWWWK.B.",
+    "...KWKWKK.B.",
+    "...KWKWKKWB.",
+    "..KTTTTTTKB.",
+    "..KTTWTTTKB.",
+    ".KTTTTTTTTK.",
+    "..KKKKKKKK..",
+    "....KKKK....",
+  },
+  { // necromancer A
+    "....KKKK....",
+    "...KTTTTK...",
+    "..KTTTTTTKW.",
+    "..KTKSSKTKW.",
+    "..KTSRSRTKB.",
+    "..KTKSSKTSB.",
+    "..KTTTTTTKB.",
+    "..KTTWWTTKB.",
+    "..KTTTTTTKB.",
+    ".KTTTTTTTTK.",
+    "..KKKKKKKK..",
+    "....KKKK....",
+  },
   { // dragon A
     "....KKKK....",
     "..KKTTTTK...",
@@ -346,6 +403,34 @@ static const char SPRITE_DATA[SPRITE_TOTAL][12][13] PROGMEM = {
     ".KTTTTTTTTK.",
     ".KTTTTTTTTK.",
     "..KKKKKKKK..",
+    "............",
+  },
+  { // skull A
+    "...KKKKKK...",
+    "..KWWWWWWK..",
+    ".KWWWWWWWWK.",
+    "KWWWWWWWWWWK",
+    "KWKKKWWKKKWK",
+    "KWKTKWWKTKWK",
+    "KWKKKWWKKKWK",
+    "KWWWWKKWWWWK",
+    ".KWWWWWWWWK.",
+    "..KWKWKWKWK.",
+    "..KKWKWKWKK.",
+    "...KKKKKK...",
+  },
+  { // sphere A
+    "............",
+    "...KKKKKK...",
+    "..KYYYYYYK..",
+    ".KYWYYYYYYK.",
+    ".KYYYYYKYYK.",
+    ".KYYYYYYYYK.",
+    "..KYYYYYYK..",
+    "...KKKKKK...",
+    "....K..K....",
+    "....K..K....",
+    "...TT..TT...",
     "............",
   },
 };

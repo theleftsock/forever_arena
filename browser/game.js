@@ -15,7 +15,7 @@ const FX_COLORS = { phys: '#1f6fe0', mag: '#e6b800', heal: '#e6b800', miss: '#88
 let teams, units, projectiles, beams, floaters, winner, elapsed, intermission;
 let round = 0;
 let boards = { leaders: [], losers: [] };
-let timeScale = 4, paused = false;   // default 4x
+let timeScale = 8, paused = false;   // default 8x
 // Title screen break: after each round whose number (shown on screen) is a multiple of
 // settings.titleEvery, the home page (index.html) shows;
 // its own countdown (with Pause) ends the break.

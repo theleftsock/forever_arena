@@ -141,6 +141,7 @@ static void drawStatus(bool paused, int speed) {
 // Sprites are 12x12 cells at 1 px per cell; monsters are scaled by u.size (MONSTER_SIZE) with
 // nearest-neighbor sampling, so a monster is ~22x22 px.
 static void drawUnit(const Unit& u) {
+  if (u.minion && !u.alive()) return;   // spent spheres leave no mark
   int x = sx(u.x), y = sy(u.y);
   int n = (int)lroundf(12 * u.size), h0 = n / 2;   // drawn size in screen px
   if (!rowsHit(y - h0 - 4, y + h0 + 3)) return;
@@ -153,7 +154,7 @@ static void drawUnit(const Unit& u) {
   }
   if (u.swing > 0) strip.drawCircle(x, y - oy, (int)lroundf(9 * u.size), C_FX[FX_PHYS]);
 
-  const char (*rows)[13] = SPRITE_DATA[SPRITE_FIRST[u.cls] + teams[u.side].m[u.member].sprite];
+  const char (*rows)[13] = SPRITE_DATA[SPRITE_FIRST[u.cls] + (u.minion ? 0 : teams[u.side].m[u.member].sprite)];
   for (int r = 0; r < n; r++) {
     int py = y - h0 + r;
     if (py < oy || py >= oy + stripH) continue;
@@ -242,10 +243,103 @@ static void drawScene(const char* footer, bool paused, int speed) {
   }
 }
 
+// ---------- title and leaderboard break screens (drawn straight to the screen) ----------
+// A 12x12 sprite at `scale` px per cell, centered on (x, y).
+static void tftSprite(int idx, int x, int y, int scale, uint8_t side, int8_t facing) {
+  const char (*rows)[13] = SPRITE_DATA[idx];
+  int x0 = x - 6 * scale, y0 = y - 6 * scale;
+  for (int r = 0; r < 12; r++) for (int c = 0; c < 12; c++) {
+    char ch = (char)pgm_read_byte(&rows[r][facing < 0 ? 11 - c : c]);
+    if (ch != '.') tft.fillRect(x0 + c * scale, y0 + r * scale, scale, scale, paletteColor(ch, side));
+  }
+}
+
+static void countdownLine(int secsLeft, bool paused, int y) {
+  char buf[32];
+  if (paused) snprintf(buf, sizeof buf, "Paused at %d", secsLeft);
+  else snprintf(buf, sizeof buf, "Arena starts in %d", secsLeft);
+  tft.fillRect(0, y - 8, 240, 16, C_WHITE);
+  tft.setTextDatum(MC_DATUM); tft.setTextFont(1); tft.setTextSize(1);
+  tft.setTextColor(C_BLACK, C_WHITE);
+  tft.drawString(buf, 120, y);
+}
+
+void displayTitle(int secsLeft, bool paused, bool full) {
+  if (full) {
+    tft.fillScreen(C_WHITE);
+    tft.drawCircle(SCX, 120, 116, C_BLACK); tft.drawCircle(SCX, 120, 115, C_BLACK);
+    tft.setTextDatum(MC_DATUM); tft.setTextFont(1); tft.setTextSize(4);
+    const char* words[2] = { "Forever", "Arena" };
+    for (int i = 0; i < 2; i++) {                     // red drop shadow, then black
+      tft.setTextColor(C_SIDE[1]); tft.drawString(words[i], 122, 62 + i * 38);
+      tft.setTextColor(C_BLACK);   tft.drawString(words[i], 120, 60 + i * 38);
+    }
+    // five different random designs: three green facing right, two red facing left
+    int pick[5];
+    for (int i = 0; i < 5; i++) {
+      bool dup;
+      do { pick[i] = random(SPRITE_TOTAL); dup = false; for (int k = 0; k < i; k++) dup |= pick[k] == pick[i]; } while (dup);
+      tftSprite(pick[i], 40 + i * 40, 152, 2, i < 3 ? 0 : 1, i < 3 ? 1 : -1);
+    }
+  }
+  countdownLine(secsLeft, paused, 190);
+}
+
+void displayLeaders(int secsLeft, bool paused, bool full) {
+  if (full) {
+    tft.fillScreen(C_WHITE);
+    tft.setTextDatum(TC_DATUM); tft.setTextFont(1); tft.setTextSize(2);
+    tft.setTextColor(C_SIDE[1]); tft.drawString("Leaderboard", 121, 7);
+    tft.setTextColor(C_BLACK);   tft.drawString("Leaderboard", 120, 6);
+    tft.setTextSize(1);
+    uint32_t champId = teams[0].wins > 0 ? teams[0].id : 0;
+    int n = min(nLeaders, 12);
+    if (!n) { tft.setTextDatum(MC_DATUM); tft.drawString("No winners yet", 120, 110); }
+    for (int i = 0; i < n; i++) {
+      int y = 32 + i * 14;
+      uint16_t col = leaders[i].id == champId ? rgb(184, 134, 11) : C_BLACK;
+      char buf[40];
+      tft.setTextColor(C_GRAY); tft.setTextDatum(TR_DATUM);
+      snprintf(buf, sizeof buf, "%d", i + 1); tft.drawString(buf, 22, y);
+      tft.setTextColor(col); tft.setTextDatum(TL_DATUM);
+      snprintf(buf, sizeof buf, "%s%s", shortName(leaders[i].name), leaders[i].id == champId ? " *" : "");
+      tft.drawString(buf, 28, y);
+      tft.setTextDatum(TR_DATUM);
+      snprintf(buf, sizeof buf, "%uW", leaders[i].wins); tft.drawString(buf, 232, y);
+    }
+  }
+  countdownLine(secsLeft, paused, 222);
+}
+
+// Firmware version in gray, just outside the arena circle at the bottom right. The built-in font only
+// comes in whole sizes, so the text is drawn once into a 1-bit sprite and scaled 1.2x (nearest pixel).
+static TFT_eSprite verText(&tft);
+static const int VER_X = 194, VER_Y = 218;   // top-left on screen; clear of the circle (r 109 at 120,129)
+static const int VER_NUM = 6, VER_DEN = 5;   // scale 6/5 = 1.2
+static void drawVersion() {
+  if (!verText.created()) {
+    verText.setColorDepth(1);
+    if (!verText.createSprite(6 * (int)strlen("v" FW_VERSION), 8)) return;
+    verText.fillSprite(0);
+    verText.setTextFont(1); verText.setTextSize(1); verText.setTextDatum(TL_DATUM);
+    verText.setTextColor(1);
+    verText.drawString("v" FW_VERSION, 0, 0);
+  }
+  int w = verText.width() * VER_NUM / VER_DEN, h = verText.height() * VER_NUM / VER_DEN;
+  if (!rowsHit(VER_Y, VER_Y + h)) return;
+  for (int ty = 0; ty < h; ty++) {
+    int py = VER_Y + ty;
+    if (py < oy || py >= oy + stripH) continue;
+    for (int tx = 0; tx < w; tx++)
+      if (verText.readPixel(tx * VER_DEN / VER_NUM, ty * VER_DEN / VER_NUM)) strip.drawPixel(VER_X + tx, py - oy, C_GRAY);
+  }
+}
+
 void displayFrame(const char* footer, bool paused, int speed) {
   if (!strip.created()) return;
   for (oy = 0; oy < 240; oy += stripH) {
     drawScene(footer, paused, speed);
+    drawVersion();
     strip.pushSprite(0, oy);
     yield();
   }

@@ -6,20 +6,24 @@ Runs in any browser, and as custom firmware on the [**GeekMagic SmallTV Ultra**]
 
 ## Features
 
-- **5 hero classes**, each with its own AI (artificial intelligence) behavior: Warrior, Tank, Archer, Mage, Healer.
-- **4 monsters** that fight alone, 1.8× hero size, each with one big advantage: Dragon, Minotaur, Golem, Slime.
-- **Random characters:** class, one of 4 sprite designs, 24 attribute points and 3 items from a 25-item table.
-- **Physical and magic damage** (blue / yellow numbers), armor and resistance, hit chance, heals, taunts, kiting.
+- **10 hero classes**, each with its own AI (artificial intelligence) behavior: Warrior, Tank, Archer, Mage, Healer, Robot, Skeleton, Skeleton Mage, Necromancer, Summoner.
+- **5 monsters** that fight alone, 1.8× hero size, each with one big advantage: Dragon, Minotaur, Golem, Slime, Giant Skull.
+- **Summoned creatures:** the Summoner calls small yellow spheres that rush enemies.
+- **Random characters:** class, one of up to 4 sprite designs, 24 attribute points and 3 items from a 26-item table.
+- **Physical and magic damage** (blue / yellow numbers), armor and resistance, hit chance, heals, life drain, taunts, kiting.
 - **Rounds:** sudden death after 45 s, time limit at 120 s.
 - **Leaderboard and loser board**, saved between sessions.
-- **Browser pages:** home page, arena, and a sprite gallery showing every design enlarged.
-- **SmallTV Ultra firmware:** the same game on the device screen, a web UI (live view, stats, boards, controls), GIF/JPG upload and display, Wi-Fi setup hotspot, and over-the-air firmware updates.
+- **Title and leaderboard screens:** every 200 rounds the arena pauses for the title screen, then the leaderboard, 10 s each with a countdown and Pause (adjustable in the browser).
+- **Browser pages:** home page, arena (with a settings view), and a sprite gallery showing every design enlarged.
+- **SmallTV Ultra firmware:** the game on the device screen, a web UI (live view, stats, boards, controls), GIF/JPG upload and display, Wi-Fi setup hotspot, and over-the-air firmware updates.
 
 ## How the game works
 
+Numbers below are the browser version's.
+
 ### Rounds
 1. The champion (green) and challenger (red) spawn on opposite sides: melee units in front, ranged units and healers behind.
-2. Units act on their own. A side loses when all its units reach 0 HP (hit points).
+2. Units act on their own. A side loses when all its members reach 0 HP (hit points). Summoned creatures don't count.
 3. After 45 s **sudden death** starts: damage grows +4% per second and healing is halved.
 4. At 120 s the side with the higher average HP % wins.
 5. The winner stays as champion. The next challenger is a solo monster 20% of the time, otherwise a new random team of two.
@@ -27,7 +31,8 @@ Runs in any browser, and as custom firmware on the [**GeekMagic SmallTV Ultra**]
 ### Damage
 - Every attack and every heal rolls to hit first: 50% base + 4% per accuracy point (capped at 98%). A miss shows gray "miss".
 - An attack deals a physical part, a magic part, or both, depending on class. Each part: `max(1, power − mitigation × 0.5) × random 0.85–1.15 × sudden-death multiplier`. Armor mitigates physical damage, resistance mitigates magic.
-- Physical damage numbers are blue, magic damage and heals are yellow. Melee swings flash a blue ring; arrows are blue, magic orbs yellow.
+- **Life drain** (Necromancer, Giant Skull): the attacker heals a share of the damage it actually deals.
+- Physical damage numbers are blue, magic damage and heals are yellow. Numbers last 3 s and stack up to 3 per character. Melee swings flash a blue ring; arrows are blue, magic orbs yellow.
 
 ### Attributes
 Each character gets **24 points**, dealt one at a time at random across four attributes:
@@ -49,18 +54,26 @@ Base stats before attribute points and items. Range and speed are in arena pixel
 | Archer | Ranged physical | Keeps 150 px away, backs off when enemies close in, fires homing arrows. | 105 | 3 | 2 | 66 | 12 | 0 | 200 | 1.2 |
 | Mage | Ranged magic | Keeps 140 px away, fires homing magic orbs. Fragile. | 80 | 1 | 6 | 60 | 0 | 11 | 180 | 1.6 |
 | Healer | Support | Heals the most-injured ally (including itself) every 1.28 s; otherwise stands behind its partner. Weak melee. | 100 | 3 | 5 | 62 | 3 | 4 | 30 | 1.4 |
+| Robot | Melee | Heavy plating, almost no magic resistance, slow. | 170 | 12 | 1 | 50 | 11 | 0 | 30 | 1.1 |
+| Skeleton | Melee | Fast, quick attacks, fragile. | 120 | 8 | 2 | 70 | 12 | 0 | 28 | 0.8 |
+| Skeleton Mage | Ranged magic | Keeps 150 px away; longest magic range. | 85 | 4 | 8 | 62 | 0 | 12 | 190 | 1.6 |
+| Necromancer | Ranged magic | Keeps 125 px away; heals 35% of the damage it deals. | 95 | 2 | 7 | 58 | 0 | 9 | 160 | 1.5 |
+| Summoner | Summoner | Keeps 150 px away and summons a sphere every 4 s (up to 2 at once). At the cap it fires a weak magic orb. Uses the mage sprites. | 95 | 2 | 6 | 60 | 0 | 6 | 170 | 1.6 |
 
-Every character gets one of four sprite designs for its class at random and keeps it while it stays champion. All designs are on the sprite gallery page (`browser/sprites.html`).
+**Summoned spheres** rush the nearest enemy and hit for magic damage (4 + 0.3 × the Summoner's magic). They have 24 HP + the Summoner's magic, last 10 s, and vanish when their Summoner dies. They don't count toward winning and aren't healed.
+
+Every character gets one of the sprite designs for its class at random (four each for the original five classes) and keeps it while it stays champion. All designs are on the sprite gallery page (`browser/sprites.html`).
 
 ### Monsters
-Monsters fight alone as a one-member challenger named "{name} the {Monster}". They get the 24 random attribute points but no items, and are 1.8× hero size. Each is tuned to win about half its fights against a random team of two.
+Monsters fight alone as a one-member challenger named "{name} the {Monster}". They get the 24 random attribute points but no items, and are 1.8× hero size. In a 10,000-round simulation each wins about 40–65% of its fights.
 
 | Monster | Advantage | Behavior | HP | Armor | Res | Speed | Phys | Mag | Range | CD |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Dragon | High magic damage | Ranged, magic orbs | 260 | 6 | 8 | 55 | 0 | 21 | 170 | 1.4 |
-| Minotaur | High physical damage | Melee | 335 | 8 | 4 | 62 | 22 | 0 | 32 | 1.1 |
-| Golem | High magic resistance | Melee | 420 | 10 | 24 | 50 | 19 | 0 | 30 | 1.2 |
-| Slime | High physical resistance | Melee, physical and magic damage | 380 | 24 | 6 | 54 | 12 | 11 | 30 | 1.1 |
+| Dragon | High magic damage | Ranged, magic orbs | 260 | 6 | 8 | 55 | 0 | 24 | 170 | 1.4 |
+| Minotaur | High physical damage | Melee | 335 | 8 | 4 | 62 | 25 | 0 | 32 | 1.1 |
+| Golem | High magic resistance | Melee | 420 | 10 | 24 | 50 | 22 | 0 | 30 | 1.2 |
+| Slime | High physical resistance; absorbs summoned spheres (runs over them, takes no damage from them) | Melee, physical and magic damage | 380 | 24 | 6 | 54 | 15.4 | 13 | 30 | 1.1 |
+| Giant Skull | Life drain: heals 40% of the damage it deals | Melee, physical and magic damage | 300 | 8 | 8 | 60 | 16 | 8 | 30 | 1.1 |
 
 A monster that wins stays champion like any team, so a monster can face another monster.
 
@@ -71,27 +84,28 @@ Each hero gets one random armor, one item and one weapon allowed for its class. 
 
 | Weapon | Classes | Effect |
 |---|---|---|
-| Longsword | Warrior, Tank | Phys +4 |
+| Longsword | Warrior, Tank, Robot, Skeleton | Phys +4 |
 | Greataxe | Warrior | Phys +7, CD +0.2 s |
 | Runeblade | Warrior | Phys +2, Mag +4 |
-| Mace | Tank, Healer | Phys +3, Armor +1 |
+| Mace | Tank, Healer, Robot, Skeleton | Phys +3, Armor +1 |
 | Longbow | Archer | Phys +3, Range +30 |
 | Crossbow | Archer | Phys +6, CD +0.3 s, Hit +5% |
-| Staff | Mage, Healer | Mag +4 |
-| Wand | Mage | Mag +2, CD −0.3 s |
+| Staff | Mage, Healer, Skeleton Mage, Necromancer, Summoner | Mag +4 |
+| Wand | Mage, Skeleton Mage, Necromancer, Summoner | Mag +2, CD −0.3 s |
 | Holy Symbol | Healer | Heal +6 |
 
 **Armor**
 
 | Armor | Classes | Effect |
 |---|---|---|
-| Iron Shield | Warrior, Tank | Armor +5, Speed −8 |
+| Iron Shield | Warrior, Tank, Robot | Armor +5, Speed −8 |
+| Warded Shield | Warrior, Tank, Robot | Res +6, Armor +2, Speed −6, 30% less damage from summoned creatures |
 | Tower Shield | Tank | Armor +8, HP +30, Speed −14 |
-| Chainmail | Warrior, Tank | Armor +4, Res +1, Speed −4 |
-| Leather Armor | Warrior, Archer, Healer | Armor +2, Speed +5 |
-| Robe | Mage, Healer | Res +3, Mag +1 |
+| Chainmail | Warrior, Tank, Robot, Skeleton | Armor +4, Res +1, Speed −4 |
+| Leather Armor | Warrior, Archer, Healer, Skeleton | Armor +2, Speed +5 |
+| Robe | Mage, Healer, Skeleton Mage, Necromancer, Summoner | Res +3, Mag +1 |
 | Blessed Robe | Healer | Res +2, Heal range +30, Heal CD −0.2 s |
-| Elven Cloak | Archer, Mage | Hit +6%, Speed +6 |
+| Elven Cloak | Archer, Mage, Skeleton Mage, Summoner | Hit +6%, Speed +6 |
 
 **Items**
 
@@ -100,9 +114,9 @@ Each hero gets one random armor, one item and one weapon allowed for its class. 
 | Swift Boots | All | Speed +10 |
 | Vital Amulet | All | HP +25 |
 | Warding Charm | All | Res +3, Armor +1 |
-| Ring of Power | Warrior, Tank, Archer | Phys +3 |
-| Arcane Orb | Mage, Healer, Warrior | Mag +3 |
-| Eagle Eye | Archer, Mage, Warrior | Hit +8% |
+| Ring of Power | Warrior, Tank, Archer, Robot, Skeleton | Phys +3 |
+| Arcane Orb | Mage, Healer, Warrior, Skeleton Mage, Necromancer, Summoner | Mag +3 |
+| Eagle Eye | Archer, Mage, Warrior, Skeleton Mage | Hit +8% |
 | Quickdraw Quiver | Archer | CD −0.15 s |
 | Prayer Beads | Healer | Heal +4, Heal CD −0.1 s |
 | War Horn | Tank | Taunt radius +40, HP +10 |
@@ -110,6 +124,21 @@ Each hero gets one random armor, one item and one weapon allowed for its class. 
 ### Boards
 - **Leaderboard:** a team is added when it wins and its win count updates with each further win. Top 15 shown (browser keeps 50, device 20); the reigning champion is marked ★.
 - **Loser board:** every losing team, with its wins, who beat it and the round. Browser keeps 25, device 20.
+
+### Title and leaderboard screens
+- **Browser:** after every round whose number is a multiple of the "title screen every N rounds" setting (default 200), the arena pauses and shows the home page with a countdown (default 10 s). Then a full-window leaderboard (top 15) shows for the same countdown, and the next battle starts. Both screens have Pause; Enter the Arena skips ahead. Opening the home page on its own counts down the same way into the arena.
+- **SmallTV Ultra:** after every 200th round the screen shows the title with five random sprites for 10 s, then the top 12 of the leaderboard for 10 s. Pause in the web UI holds the countdown.
+
+### Settings (browser)
+Open with the arena's **Settings** button or the home page's **Settings** link (`arena.html#settings`):
+- Title screen every N rounds (default 200; 0 turns it off) and the countdown length (default 10 s, 1–300).
+- Clear Leaderboard, Clear Loser Board.
+- Reset Round Counter (the next battle is round 1).
+
+Settings and boards are saved in the browser's local storage. The settings view is part of the arena page because Firefox gives each local file its own storage.
+
+### Browser and firmware versions
+Firmware 0.4.0 runs the same game as the browser: all classes, monsters, items and numbers above. The browser alone has the home page, sprite gallery, settings view and adjustable break timing; the device uses 200 rounds and 10 s. Anything listed under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) is browser-only until the next firmware release.
 
 Full rules and numbers: [`requirements.md`](requirements.md). Changes by version: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -127,7 +156,7 @@ Full rules and numbers: [`requirements.md`](requirements.md). Changes by version
 
 ## Play in a browser
 
-Open `browser/index.html` (home page; the game is `browser/arena.html`, the sprite gallery `browser/sprites.html`). Nothing to install. Boards are stored in the browser's local storage.
+Open `browser/index.html` (home page; the game is `browser/arena.html`, the sprite gallery `browser/sprites.html`). Nothing to install. Boards and settings are stored in the browser's local storage. The home page's title font loads from Google Fonts; offline it falls back to a plain serif.
 
 ## Install on a SmallTV Ultra
 
@@ -137,12 +166,12 @@ Open `browser/index.html` (home page; the game is `browser/arena.html`, the spri
 3. Under **Firmware**, choose the newest file in `esp/release/`, click **Update**, and wait about a minute. Do not use the FileSystem option.
 4. The device reboots and shows **Forever Arena** with its version, then its hotspot name **ForeverArena-XXXX**. Join that network and open `http://192.168.4.1`.
 
-Optional: check the file before uploading. `md5 esp/release/forever-arena-v0.3.0.bin` (macOS) or `md5sum …` (Linux) should match the MD5 listed for that version in [`CHANGELOG.md`](CHANGELOG.md).
+Optional: check the file before uploading. `md5 esp/release/forever-arena-v0.4.3.bin` (macOS) or `md5sum …` (Linux) should match the MD5 listed for that version in [`CHANGELOG.md`](CHANGELOG.md).
 
 The stock firmware's hotspot may turn off a few minutes after power-up; power-cycle the device and upload right away.
 
 ### Update an installed Forever Arena
-Join the device's network, open `http://<device-ip>/update`, and upload the newer `.bin` from `esp/release/`. The boards and uploaded images are kept. The running version is shown under the arena on the web page.
+Join the device's network, open `http://<device-ip>/update`, and upload the newer `.bin` from `esp/release/`. The boards and uploaded images are kept; the round count starts over at 1 on the first boot of a new version. The running version is shown on the web page (`/`) and at the bottom right of the device screen, next to the arena circle.
 
 ### Connect
 - **Hotspot (default):** with no saved network the device opens an open hotspot **ForeverArena-XXXX** (name on screen). Join it and browse to `http://192.168.4.1`. It stays on as long as the device is powered.
@@ -151,7 +180,7 @@ Join the device's network, open `http://<device-ip>/update`, and upload the newe
 ### Web interface
 | Page | What it does |
 |---|---|
-| `/` | Live arena view, both teams (or the monster) with stats and items, leaderboard, loser board, log; pause, speed, new teams, clear boards |
+| `/` | Controls: firmware version, round, champion; pause, speed, new teams, clear boards; links to the other pages |
 | `/images` | Upload `.gif` / `.jpg` files, show one on the screen, delete, back to arena |
 | `/wifi` | Join a Wi-Fi network |
 | `/update` | Upload a new firmware `.bin` |

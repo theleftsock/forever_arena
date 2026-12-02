@@ -62,6 +62,26 @@ void loop() {
   if (now - last < 33) return;   // ~30 fps cap
   float dt = min(0.05f, (now - last) / 1000.0f);
   last = now;
+  // Title / leaderboard break (between rounds, every titleEvery rounds): BREAK_SECONDS of real time
+  // each; Pause holds the countdown. Only the countdown line is redrawn while a screen is up.
+  static uint8_t shown = BRK_NONE;
+  static float breakLeft = 0;
+  static int lastSecs = -1;
+  static bool lastPaused = false;
+  if (breakScreen != BRK_NONE) {
+    bool full = breakScreen != shown;
+    if (full) { shown = breakScreen; breakLeft = BREAK_SECONDS; }
+    if (!appPaused) breakLeft -= dt;
+    int secs = max(0, (int)ceilf(breakLeft));
+    if (full || secs != lastSecs || appPaused != lastPaused) {
+      if (breakScreen == BRK_TITLE) displayTitle(secs, appPaused, full);
+      else displayLeaders(secs, appPaused, full);
+      lastSecs = secs; lastPaused = appPaused;
+    }
+    if (breakLeft <= 0) breakScreen = breakScreen == BRK_TITLE ? BRK_LEADERS : BRK_NONE;
+    if (breakScreen == BRK_NONE) shown = BRK_NONE;
+    return;
+  }
   if (!appPaused) for (int i = 0; i < appSpeed; i++) gameUpdate(dt);
   displayFrame(netAddress(), appPaused, appSpeed);
 }
