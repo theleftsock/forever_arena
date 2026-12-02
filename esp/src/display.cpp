@@ -285,20 +285,27 @@ void displayTitle(int secsLeft, bool paused, bool full) {
   countdownLine(secsLeft, paused, 190);
 }
 
-void displayLeaders(int secsLeft, bool paused, bool full) {
+// page 0 = ranks 1-10, page 1 = ranks 11-20
+void displayLeaders(int page, int secsLeft, bool paused, bool full) {
   if (full) {
     tft.fillScreen(C_WHITE);
     tft.setTextDatum(TC_DATUM); tft.setTextFont(1); tft.setTextSize(2);
     tft.setTextColor(C_SIDE[1]); tft.drawString("Leaderboard", 121, 7);
     tft.setTextColor(C_BLACK);   tft.drawString("Leaderboard", 120, 6);
     tft.setTextSize(1);
+    if (nLeaders > LEADERS_PER_PAGE) {   // page number only when there is a second page
+      tft.setTextDatum(TR_DATUM); tft.setTextColor(C_GRAY);
+      tft.drawString(page ? "2/2" : "1/2", 236, 2);
+    }
     uint32_t champId = teams[0].wins > 0 ? teams[0].id : 0;
-    int n = min(nLeaders, 12);
-    if (!n) { tft.setTextDatum(MC_DATUM); tft.drawString("No winners yet", 120, 110); }
-    for (int i = 0; i < n; i++) {
-      int y = 32 + i * 14;
+    // two lines per team: rank, team name, wins; then its members and classes in gray
+    int from = page * LEADERS_PER_PAGE, n = max(0, min(nLeaders - from, LEADERS_PER_PAGE));
+    if (!n) { tft.setTextDatum(MC_DATUM); tft.setTextColor(C_BLACK); tft.drawString("No winners yet", 120, 110); }
+    for (int j = 0; j < n; j++) {
+      int i = from + j;
+      int y = 28 + j * 19;   // last entry ends at y 216
       uint16_t col = leaders[i].id == champId ? rgb(184, 134, 11) : C_BLACK;
-      char buf[40];
+      char buf[64];
       tft.setTextColor(C_GRAY); tft.setTextDatum(TR_DATUM);
       snprintf(buf, sizeof buf, "%d", i + 1); tft.drawString(buf, 22, y);
       tft.setTextColor(col); tft.setTextDatum(TL_DATUM);
@@ -306,9 +313,24 @@ void displayLeaders(int secsLeft, bool paused, bool full) {
       tft.drawString(buf, 28, y);
       tft.setTextDatum(TR_DATUM);
       snprintf(buf, sizeof buf, "%uW", leaders[i].wins); tft.drawString(buf, 232, y);
+      // "Eloek (Mage), Thidor (Tank)" -> "Eloek Mage, Thidor Tank", cut to fit
+      int k = 0;
+      for (const char* p = leaders[i].roster; *p && k < (int)sizeof buf - 1; p++) {
+        if (*p == '(' ) continue;
+        if (*p == ')') continue;
+        buf[k++] = *p;
+      }
+      buf[k] = 0;
+      const int maxW = 232 - 28;
+      if (tft.textWidth(buf) > maxW) {
+        while (k > 0 && tft.textWidth(buf) + tft.textWidth("..") > maxW) buf[--k] = 0;
+        strcat(buf, "..");
+      }
+      tft.setTextColor(C_GRAY); tft.setTextDatum(TL_DATUM);
+      tft.drawString(buf, 28, y + 9);
     }
   }
-  countdownLine(secsLeft, paused, 222);
+  countdownLine(secsLeft, paused, 228);   // clears y 220-235
 }
 
 // Firmware version in gray, just outside the arena circle at the bottom right. The built-in font only

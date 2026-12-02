@@ -12,10 +12,11 @@ constexpr float TIME_LIMIT = 120;       // s: higher average HP % wins
 constexpr float INTERMISSION = 2.5f;    // s between rounds
 
 // Title + leaderboard break: after each round that is a multiple of titleEvery, the screen shows the
-// title for BREAK_SECONDS, then the leaderboard for BREAK_SECONDS, then the next battle starts.
+// title, then leaderboard ranks 1-10, then ranks 11-20 (skipped with 10 or fewer teams), BREAK_SECONDS
+// each, then the next battle starts.
 constexpr int TITLE_EVERY_DEFAULT = 200;
 constexpr float BREAK_SECONDS = 10;
-enum BreakScreen : uint8_t { BRK_NONE, BRK_TITLE, BRK_LEADERS };
+enum BreakScreen : uint8_t { BRK_NONE, BRK_TITLE, BRK_LEADERS, BRK_LEADERS2 };
 
 // Up to 4 team members plus summoned spheres (2 per Summoner, at most 2 Summoners).
 constexpr int MAX_UNITS = 8;

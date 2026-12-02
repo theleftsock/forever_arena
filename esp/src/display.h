@@ -11,7 +11,8 @@ void displayProgress(const char* title, int pct);
 void displayFrame(const char* footer, bool paused, int speed);
 // Title / leaderboard break screens. full = redraw everything; otherwise only the countdown line.
 void displayTitle(int secsLeft, bool paused, bool full);
-void displayLeaders(int secsLeft, bool paused, bool full);
+constexpr int LEADERS_PER_PAGE = 10;
+void displayLeaders(int page, int secsLeft, bool paused, bool full);   // page 0 = ranks 1-10, 1 = 11-20
 
 // Raw access for the image viewer, plus freeing / re-creating the 11.5 KB strip buffer
 // so GIF decoding has enough heap while an image is shown.

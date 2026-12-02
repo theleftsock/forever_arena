@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-02 (firmware)
+
+Release image: `esp/release/forever-arena-v0.4.5.bin` (MD5 `c97d1924a78c79c34b0bcd8058016cd3`, 451,888 bytes). Boards are saved every 5 minutes, as in 0.4.3 (0.4.4 saved every 20 and was withdrawn).
+
+### Changed
+- Device leaderboard screens: each team shows its members and classes on a second line in gray ("Eloek Mage, Thidor Tank", cut with ".." if too long).
+- Two leaderboard pages after the title: ranks 1–10, then ranks 11–20, 10 s each, marked 1/2 and 2/2. The second page is skipped with 10 or fewer teams. The controls page says which page is up.
+
 ## [0.4.3] - 2026-12-02 (firmware)
 
 Release image: `esp/release/forever-arena-v0.4.3.bin` (MD5 `fdd40b9bc2da2d3c4cab0d9b9bda01b7`, 451,504 bytes).

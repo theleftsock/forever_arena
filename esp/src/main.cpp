@@ -75,10 +75,12 @@ void loop() {
     int secs = max(0, (int)ceilf(breakLeft));
     if (full || secs != lastSecs || appPaused != lastPaused) {
       if (breakScreen == BRK_TITLE) displayTitle(secs, appPaused, full);
-      else displayLeaders(secs, appPaused, full);
+      else displayLeaders(breakScreen == BRK_LEADERS2 ? 1 : 0, secs, appPaused, full);
       lastSecs = secs; lastPaused = appPaused;
     }
-    if (breakLeft <= 0) breakScreen = breakScreen == BRK_TITLE ? BRK_LEADERS : BRK_NONE;
+    if (breakLeft <= 0)   // title -> ranks 1-10 -> ranks 11-20 (only with more than 10 teams) -> arena
+      breakScreen = breakScreen == BRK_TITLE ? BRK_LEADERS
+                  : breakScreen == BRK_LEADERS && nLeaders > LEADERS_PER_PAGE ? BRK_LEADERS2 : BRK_NONE;
     if (breakScreen == BRK_NONE) shown = BRK_NONE;
     return;
   }

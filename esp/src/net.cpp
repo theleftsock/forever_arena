@@ -57,7 +57,7 @@ $('clear').onclick=()=>cmd('c=clear');
 document.querySelectorAll('.sp').forEach(b=>b.onclick=()=>cmd('c=speed&v='+b.dataset.s));
 function poll(){return fetch('/api/status').then(r=>r.json()).then(s=>{
 $('status').innerHTML=`Firmware ${esc(s.v)} · Round ${s.round} · Champion: ${esc(s.champ)} (${s.wins}W)`+
-(s.paused?' · <b>paused</b>':'')+(s.brk?' · screen is showing the '+(s.brk==1?'title':'leaderboard'):'')+
+(s.paused?' · <b>paused</b>':'')+(s.brk?' · screen is showing the '+(s.brk==1?'title':s.brk==2?'leaderboard (1-10)':'leaderboard (11-20)'):'')+
 (s.showing?` · screen is showing <b>${esc(s.showing)}</b> <button onclick="fetch('/api/show?f=').then(poll)">Show arena</button>`:'')+
 (s.ap?' · hotspot mode':'')+(s.safe?' · <b>SAFE MODE</b> (game stopped after repeated resets)':'');
 $('pause').textContent=s.paused?'Resume':'Pause';

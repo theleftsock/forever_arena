@@ -127,7 +127,7 @@ Each hero gets one random armor, one item and one weapon allowed for its class. 
 
 ### Title and leaderboard screens
 - **Browser:** after every round whose number is a multiple of the "title screen every N rounds" setting (default 200), the arena pauses and shows the home page with a countdown (default 10 s). Then a full-window leaderboard (top 15) shows for the same countdown, and the next battle starts. Both screens have Pause; Enter the Arena skips ahead. Opening the home page on its own counts down the same way into the arena.
-- **SmallTV Ultra:** after every 200th round the screen shows the title with five random sprites for 10 s, then the top 12 of the leaderboard for 10 s. Pause in the web UI holds the countdown.
+- **SmallTV Ultra:** after every 200th round the screen shows the title with five random sprites, then leaderboard ranks 1–10, then ranks 11–20 (skipped with 10 or fewer teams), 10 s each. Each team shows its name, wins, and members with their classes. Pause on the controls page holds the countdown.
 
 ### Settings (browser)
 Open with the arena's **Settings** button or the home page's **Settings** link (`arena.html#settings`):
@@ -166,7 +166,7 @@ Open `browser/index.html` (home page; the game is `browser/arena.html`, the spri
 3. Under **Firmware**, choose the newest file in `esp/release/`, click **Update**, and wait about a minute. Do not use the FileSystem option.
 4. The device reboots and shows **Forever Arena** with its version, then its hotspot name **ForeverArena-XXXX**. Join that network and open `http://192.168.4.1`.
 
-Optional: check the file before uploading. `md5 esp/release/forever-arena-v0.4.3.bin` (macOS) or `md5sum …` (Linux) should match the MD5 listed for that version in [`CHANGELOG.md`](CHANGELOG.md).
+Optional: check the file before uploading. `md5 esp/release/forever-arena-v0.4.5.bin` (macOS) or `md5sum …` (Linux) should match the MD5 listed for that version in [`CHANGELOG.md`](CHANGELOG.md).
 
 The stock firmware's hotspot may turn off a few minutes after power-up; power-cycle the device and upload right away.
 
