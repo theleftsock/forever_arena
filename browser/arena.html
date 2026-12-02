@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Forever Arena</title>
+<!-- Leaderboard screen title font (same as the home page); falls back to a serif offline -->
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&display=swap" rel="stylesheet">
 <style>
   body { margin: 0; background: #fff; color: #111; font: 14px/1.4 system-ui, sans-serif; padding: 16px; }
   /* 4 columns: arena | teams + log | leaderboard | loser board */
@@ -43,11 +45,36 @@
   #settings button { padding: 4px 10px; margin: 0 6px 4px 0; cursor: pointer; }
   #settings input[type=number] { width: 90px; padding: 3px 6px; font: inherit; }
   #settings .msg { color: #2a9d4b; font-size: 12px; min-height: 1.4em; }
+  /* leaderboard screen (game.js showLeaderScreen): after the title screen, before the next battle */
+  #leader-screen { position: fixed; inset: 0; background: #fff; z-index: 10; overflow-y: auto;
+                   display: flex; flex-direction: column; align-items: center; padding: 24px 16px; box-sizing: border-box; gap: 14px; }
+  #leader-screen[hidden] { display: none; }
+  #leader-screen h1 { font-family: 'Grenze Gotisch', 'Old English Text MT', Georgia, serif; font-weight: 700;
+                      font-size: clamp(40px, 9vw, 72px); line-height: 1; margin: 0; text-shadow: 3px 3px 0 #c0392b; }
+  #leader-big { list-style: none; margin: 0; padding: 0; width: min(640px, 100%); }
+  #leader-big li { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 4px 12px; align-items: baseline;
+                   padding: 6px 10px; border-bottom: 1px solid #eee; font-size: 17px; }
+  #leader-big li .rank { font-weight: 700; color: #888; text-align: right; }
+  #leader-big li .wins { font-weight: 700; }
+  #leader-big li .roster { grid-column: 2 / 4; color: #555; font-size: 13px; }
+  #leader-big li.champ { color: #b8860b; }
+  .countdown { display: flex; align-items: center; gap: 10px; font-size: 14px; color: #555; }
+  .countdown b { font-size: 20px; color: #111; min-width: 1.5em; display: inline-block; text-align: center; }
+  .countdown button { font: 600 13px system-ui, sans-serif; border: 2px solid #111; background: #fff; padding: 4px 12px;
+                      cursor: pointer; box-shadow: 2px 2px 0 #111; }
+  .countdown button.primary { background: #111; color: #fff; }
+  .countdown button:active { transform: translate(2px, 2px); box-shadow: none; }
   #log { font: 12px monospace; height: 160px; overflow-y: auto; border: 1px solid #ddd; padding: 6px; }
 </style>
 </head>
 <body>
 <div id="title-overlay" hidden><iframe id="title-frame" title="Forever Arena title screen"></iframe></div>
+<div id="leader-screen" hidden>
+  <h1>Leaderboard</h1>
+  <ol id="leader-big"></ol>
+  <div class="countdown"><span id="ls-text">Arena starts in <b id="ls-cd">15</b></span>
+    <button id="ls-pause">Pause</button><button id="ls-go" class="primary">Enter the Arena</button></div>
+</div>
 <div id="settings" hidden>
   <main>
     <h1>Settings</h1>
@@ -55,7 +82,9 @@
     <section>
       <h2>Title screen</h2>
       <p>Show the title screen after every round whose number is a multiple of this (20 = after rounds 20, 40, 60, ...). 0 turns it off.</p>
-      <label>Title screen every <input id="title-every" type="number" min="0" max="10000" step="1"> rounds</label>
+      <label>Title screen every <input id="title-every" type="number" min="0" max="10000" step="1"> rounds</label><br>
+      <label>Countdown <input id="countdown" type="number" min="1" max="300" step="1"> seconds</label>
+      <p>The title screen counts down this long, then the leaderboard shows for the same time, then the arena.</p>
       <button id="save-title">Save</button>
       <div class="msg" id="title-msg"></div>
     </section>

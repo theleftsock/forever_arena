@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
+### Added (leaderboard screen)
+- Browser: after the title screen's countdown, a full-window leaderboard screen (top 15) shows for the same countdown, with Pause and Enter the Arena, then the arena starts. The home page goes to it too (`arena.html#leaders`). Enter the Arena on the title screen skips both.
+- Browser: countdown length is a setting (default 15 s, 1–300).
+
 ### Changed (title screen)
 - Browser: the title screen shows after rounds that are multiples of the setting (the round number on screen), instead of counting battles since the page loaded.
 
@@ -14,6 +18,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
   - Skeleton Mage (ranged magic): HP 85, armor 4, res 8, mag 12, range 190. Long-range glass cannon.
   - Necromancer (ranged magic): HP 95, armor 2, res 7, mag 9, range 160. Heals 35% of the damage it deals.
 - Browser: Summoner hero (uses the mage sprites): HP 95, armor 2, res 6, mag 6, range 170. Keeps its distance and every 4 s summons a sphere (up to 2 at once) that rushes the nearest enemy and hits for physical damage; spheres last 10 s, scale with the Summoner's magic, and vanish when it dies. At the cap it fires a weak orb. Spheres don't count toward winning, aren't healed, and are drawn as team-colored balls.
+- Browser: Slime absorbs summoned spheres: it runs straight over them without being pushed or slowed, destroying any it touches, and a sphere that hits it is destroyed and does no damage (shown as "absorbed"); and its physical damage is up 10% (14 → 15.4). Arena win rate 35% → 55%.
 - Browser: Warded Shield (armor slot; Warrior, Tank, Robot): res +6, armor +2, speed −6, and 30% less damage from summoned creatures.
 - Browser: Summoner spheres hit for magic damage (was physical), so resistance reduces it.
 - Browser: Giant Skull monster (melee, physical and magic damage): HP 300, armor 8, res 8, phys 16, mag 8. Advantage: life drain, heals 40% of the damage it deals. Wins ~60% against a fresh random team.

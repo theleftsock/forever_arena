@@ -40,7 +40,7 @@
     <a href="sprites.html">Sprite Gallery</a>
     <a href="arena.html#settings">Settings</a>
   </nav>
-  <div class="countdown"><span id="cd-text">Arena starts in <b id="cd">15</b></span><button id="cd-pause">Pause</button></div>
+  <div class="countdown"><span id="cd-text">Arena starts in <b id="cd"></b></span><button id="cd-pause">Pause</button></div>
 </div>
 
 <script src="sprites.js"></script>
@@ -91,8 +91,16 @@ requestAnimationFrame(frame);
 // Opened on its own: goes to arena.html when it reaches 0.
 // Shown inside the arena's title break (an iframe): tells the arena to carry on instead, and the
 // links act on the whole window. Pause stops the count; the arena waits while it is paused.
-const COUNTDOWN = 15;   // seconds
-const TITLE_DONE = 'forever-arena:title-done';   // same message game.js listens for
+// Seconds: ?countdown= from the arena's title break, else the saved setting (shared storage in
+// Chrome; Firefox keeps each local file's storage apart, so there it falls back to 15).
+const COUNTDOWN = (() => {
+  const q = +new URLSearchParams(location.search).get('countdown');
+  if (q >= 1) return q;
+  try { const s = JSON.parse(localStorage.getItem('forever-arena-settings') || '{}'); if (s.countdown >= 1) return s.countdown; } catch { }
+  return 15;
+})();
+const TITLE_DONE = 'forever-arena:title-done';   // countdown ended: arena shows the leaderboard screen
+const TITLE_SKIP = 'forever-arena:title-skip';   // Enter the Arena: arena carries on straight away
 const embedded = window.top !== window.self;
 let left = COUNTDOWN * 1000, lastTick = performance.now(), cdPaused = false, done = false;
 
@@ -100,7 +108,7 @@ function finish() {
   if (done) return;
   done = true;
   if (embedded) parent.postMessage(TITLE_DONE, '*');
-  else location.href = 'arena.html';
+  else location.href = 'arena.html#leaders';   // the arena shows the leaderboard screen first
 }
 
 function tick() {
@@ -117,7 +125,7 @@ document.getElementById('cd-pause').onclick = e => {
 };
 if (embedded) {
   // "Enter the Arena" goes straight back to the running arena; other links replace the whole window.
-  document.querySelector('a.primary').onclick = e => { e.preventDefault(); finish(); };
+  document.querySelector('a.primary').onclick = e => { e.preventDefault(); done = true; parent.postMessage(TITLE_SKIP, '*'); };
   document.querySelectorAll('nav a:not(.primary)').forEach(a => { a.target = '_top'; });
 }
 tick();

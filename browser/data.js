@@ -97,7 +97,8 @@ const CLASSES = {
   slime: {
     label: 'Slime', glyph: 'S', behavior: 'melee', monster: true,                         // high physical resistance
     scaling: { phys: 0.7, mag: 0.6 },
-    base: { maxHp: 380, armor: 24, res: 6, speed: 54, phys: 14, mag: 13, range: 30, attackCd: 1.1 },
+    // absorbSummons: a summoned sphere that hits it is absorbed (destroyed) and does no damage.
+    base: { maxHp: 380, armor: 24, res: 6, speed: 54, phys: 15.4, mag: 13, range: 30, attackCd: 1.1, absorbSummons: true },
   },
   // Summoned minion: never rolled, never on a team; lives only during a round. Drawn as a ball.
   sphere: {

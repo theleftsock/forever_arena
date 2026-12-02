@@ -155,6 +155,8 @@ function floater(t, text, color, dx = 0, newRow = true) {
 function dealHit(src, tgt) {
   if (!alive(tgt)) return;
   if (Math.random() > src.stats.hit) { floater(tgt, 'miss', FX_COLORS.miss); return; }
+  // Slime: a summoned sphere that hits it is absorbed and does no damage
+  if (src.minion && tgt.stats.absorbSummons) { src.hp = 0; floater(tgt, 'absorbed', FX_COLORS.mag); return; }
   const sc = CLASSES[src.cls].scaling;
   const parts = [];
   for (const type of ['phys', 'mag']) {
@@ -314,6 +316,12 @@ function separate() {
       const dx = b.x - a.x, dy = b.y - a.y;
       const d = Math.hypot(dx, dy) || 0.01;
       const overlap = radius(a) + radius(b) - d;
+      // Slime runs straight over summoned spheres, absorbing them, without being pushed or slowed.
+      const sphere = a.minion && b.stats.absorbSummons ? a : b.minion && a.stats.absorbSummons ? b : null;
+      if (sphere) {
+        if (overlap > 0 && alive(sphere)) { sphere.hp = 0; floater(sphere === a ? b : a, 'absorbed', FX_COLORS.mag); }
+        continue;
+      }
       if (overlap > 0) {
         const px = (dx / d) * overlap / 2, py = (dy / d) * overlap / 2;
         a.x -= px; a.y -= py; b.x += px; b.y += py;
@@ -657,12 +665,13 @@ function drawDead(u) {
 // ---------- loop & controls ----------
 let last = performance.now();
 // Title screen: index.html in a full-window overlay. The arena waits between battles until
-// the home page's countdown ends (it posts TITLE_DONE), then the next battle starts.
-const TITLE_DONE = 'forever-arena:title-done';
+// the home page's countdown ends (it posts TITLE_DONE), then shows the leaderboard screen for
+// the same countdown, then the next battle starts.
+const TITLE_DONE = 'forever-arena:title-done', TITLE_SKIP = 'forever-arena:title-skip';
 function showTitle() {
   titleOn = true;
   const ov = document.getElementById('title-overlay');
-  document.getElementById('title-frame').src = 'index.html';
+  document.getElementById('title-frame').src = `index.html?countdown=${settings.countdown}`;
   ov.hidden = false;
 }
 
@@ -670,6 +679,37 @@ function hideTitle() {
   const ov = document.getElementById('title-overlay');
   ov.hidden = true;
   document.getElementById('title-frame').src = 'about:blank';
+  showLeaderScreen();
+}
+
+// Leaderboard screen: top 15 teams, counts down settings.countdown seconds (Pause holds it,
+// Enter the Arena skips it), then the arena carries on. titleOn keeps the battles waiting.
+let lsLeft = 0, lsLast = 0, lsPaused = false, lsTimer = null;
+function showLeaderScreen() {
+  titleOn = true;
+  const champId = teams && teams[0].wins > 0 ? teams[0].id : null;
+  $id('leader-big').innerHTML = boards.leaders.slice(0, 15).map((e, i) => `
+    <li class="${e.id === champId ? 'champ' : ''}"><span class="rank">${i + 1}</span>
+      <span>${esc(e.name)}${e.id === champId ? ' ★' : ''}</span><span class="wins">${e.wins}W</span>
+      <span class="roster">${esc(e.roster)}</span></li>`).join('') || '<li><span></span><span>No winners yet</span></li>';
+  lsLeft = settings.countdown * 1000; lsLast = performance.now(); lsPaused = false;
+  $id('ls-pause').textContent = 'Pause';
+  $id('ls-text').firstChild.textContent = 'Arena starts in ';
+  $id('leader-screen').hidden = false;
+  clearInterval(lsTimer);
+  lsTimer = setInterval(lsTick, 200);
+  lsTick();
+}
+function lsTick() {
+  const now = performance.now();
+  if (!lsPaused) lsLeft -= now - lsLast;
+  lsLast = now;
+  $id('ls-cd').textContent = Math.max(0, Math.ceil(lsLeft / 1000));
+  if (lsLeft <= 0) hideLeaderScreen();
+}
+function hideLeaderScreen() {
+  clearInterval(lsTimer);
+  $id('leader-screen').hidden = true;
   titleOn = false;   // update() then starts the next battle
 }
 
@@ -697,6 +737,7 @@ function showSettings() {
   $id('settings').hidden = !open;
   if (open) {
     $id('title-every').value = settings.titleEvery;
+    $id('countdown').value = settings.countdown;
     for (const m of ['title-msg', 'board-msg', 'round-msg']) $id(m).textContent = '';
     renderSettings();
   }
@@ -707,12 +748,14 @@ $id('settings-close').onclick = () => {
   showSettings();
 };
 $id('save-title').onclick = () => {
-  const n = Math.round(+$id('title-every').value);
-  if (!Number.isFinite(n) || n < 0 || n > 10000) { $id('title-msg').textContent = 'Enter a whole number from 0 to 10000.'; return; }
-  settings = { ...settings, titleEvery: n };
+  const n = Math.round(+$id('title-every').value), cd = Math.round(+$id('countdown').value);
+  if (!Number.isFinite(n) || n < 0 || n > 10000) { $id('title-msg').textContent = 'Title screen: enter a whole number from 0 to 10000.'; return; }
+  if (!Number.isFinite(cd) || cd < 1 || cd > 300) { $id('title-msg').textContent = 'Countdown: enter a whole number of seconds from 1 to 300.'; return; }
+  settings = { ...settings, titleEvery: n, countdown: cd };
   saveSettings(settings);
-  $id('title-every').value = n;
-  $id('title-msg').textContent = n ? `Saved: title screen after rounds ${n}, ${2 * n}, ${3 * n}, ...` : 'Saved: title screen off.';
+  $id('title-every').value = n; $id('countdown').value = cd;
+  $id('title-msg').textContent = (n ? `Saved: title screen after rounds ${n}, ${2 * n}, ${3 * n}, ...` : 'Saved: title screen off.') +
+    ` Countdown ${cd} s.`;
 };
 $id('clear-leaders').onclick = () => {
   boards.leaders = []; saveBoards(); renderBoards(); renderSettings();
@@ -735,7 +778,9 @@ window.addEventListener('storage', ev => { if (ev.key === STORE_KEY || ev.key ==
 // misses storage events fired while it was away.
 window.addEventListener('pageshow', ev => { if (ev.persisted) syncFromStorage(); });
 window.addEventListener('message', ev => {
-  if (ev.data === TITLE_DONE && titleOn && ev.source === document.getElementById('title-frame').contentWindow) hideTitle();
+  if (!titleOn || ev.source !== document.getElementById('title-frame').contentWindow) return;
+  if (ev.data === TITLE_DONE) hideTitle();                      // then the leaderboard screen
+  else if (ev.data === TITLE_SKIP) { hideTitle(); hideLeaderScreen(); }
 });
 document.getElementById('pause').onclick = e => {
   paused = !paused;
@@ -751,4 +796,15 @@ document.querySelectorAll('.speed').forEach(btn => {
 loadBoards();
 newGame();
 showSettings();
+$id('ls-pause').onclick = e => {
+  lsPaused = !lsPaused;
+  e.target.textContent = lsPaused ? 'Resume' : 'Pause';
+  $id('ls-text').firstChild.textContent = lsPaused ? 'Paused at ' : 'Arena starts in ';
+};
+$id('ls-go').onclick = hideLeaderScreen;
+// Arriving from the home page's countdown (arena.html#leaders): leaderboard screen first.
+if (location.hash === '#leaders') {
+  history.replaceState(null, '', location.pathname + location.search);
+  showLeaderScreen();
+}
 requestAnimationFrame(frame);
