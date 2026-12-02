@@ -10,13 +10,17 @@ const INTERMISSION = 2.5;     // seconds between rounds (sim time)
 const SIDE_COLORS = ['#2a9d4b', '#c0392b'];
 const SIDE_LABELS = ['Champion', 'Challenger'];
 const FX_COLORS = { phys: '#1f6fe0', mag: '#e6b800', heal: '#e6b800', miss: '#888' };
-const STORE_KEY = 'forever-arena-v1';
 
 // teams[0] = reigning champion (previous winner), teams[1] = new random challenger
 let teams, units, projectiles, beams, floaters, winner, elapsed, intermission;
 let round = 0;
 let boards = { leaders: [], losers: [] };
 let timeScale = 4, paused = false;   // default 4x
+// Title screen break: every settings.titleEvery battles the home page (index.html) shows;
+// its own countdown (with Pause) ends the break.
+let settings = loadSettings();
+let battles = 0, titleOn = false;   // battles finished since the page loaded; title screen showing
+let titleShownFor = 0;               // battle count the title last showed after (shows once per multiple)
 
 // ---------- helpers ----------
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -314,6 +318,7 @@ function endRound(winSide, reason) {
   intermission = INTERMISSION;
   const w = teams[winSide], l = teams[1 - winSide];
   w.wins++;
+  battles++;
 
   const entry = boards.leaders.find(e => e.id === w.id);
   if (entry) entry.wins = w.wins;
@@ -329,15 +334,44 @@ function endRound(winSide, reason) {
   log(`${w.name} win${reason ? ' ' + reason : ''} (${w.wins} total)`, SIDE_COLORS[winSide]);
 }
 
+// resets counts Reset Round Counter presses (settings.html adds 1), so a running or
+// back-button-restored arena can tell a reset apart from its own earlier save.
+let roundResets = 0;
+const readStore = () => { try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return null; } };
+
 function loadBoards() {
-  try {
-    const d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (d) { boards = { leaders: d.leaders || [], losers: d.losers || [] }; round = d.round || 0; }
-  } catch { /* storage unavailable */ }
+  const d = readStore();
+  if (d) {
+    boards = { leaders: d.leaders || [], losers: d.losers || [] };
+    round = d.round || 0;
+    roundResets = d.resets || 0;
+  }
 }
 
 function saveBoards() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...boards, round })); } catch { /* ignore */ }
+  // A reset made elsewhere (settings.html, or another arena tab) wins over this tab's round.
+  const d = readStore();
+  if (d && (d.resets || 0) > roundResets) {
+    roundResets = d.resets; round = d.round || 0; battles = 0; titleShownFor = 0;
+    log('Round counter reset');
+  }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...boards, round, resets: roundResets })); } catch { /* ignore */ }
+}
+
+// Apply changes made on settings.html: board clears, round reset, settings.
+// Keeps this arena's own round number unless a reset happened since it last saw the store.
+function syncFromStorage() {
+  settings = loadSettings();
+  const d = readStore();
+  if (!d) return;
+  boards = { leaders: d.leaders || [], losers: d.losers || [] };
+  if ((d.resets || 0) !== roundResets) {
+    roundResets = d.resets || 0;
+    round = d.round || 0;
+    battles = 0; titleShownFor = 0;
+    log('Round counter reset');
+  }
+  renderBoards();
 }
 
 // ---------- DOM panels ----------
@@ -370,6 +404,7 @@ function renderRoster() {
 }
 
 function renderBoards() {
+  if (!$id('settings').hidden) renderSettings();
   const champId = teams && teams[0].wins > 0 ? teams[0].id : null;
   document.getElementById('leaders').innerHTML = boards.leaders.slice(0, 15).map(e => `
     <li class="${e.id === champId ? 'champ' : ''}">${esc(e.name)} — ${e.wins}W${e.id === champId ? ' ★' : ''}
@@ -389,6 +424,7 @@ function update(dt) {
   if (winner !== null) {
     intermission -= dt;
     if (intermission <= 0) {
+      if (settings.titleEvery > 0 && battles % settings.titleEvery === 0 && titleShownFor !== battles) { titleShownFor = battles; showTitle(); return; }
       // winners stay as champion; a fresh random team challenges them
       teams = [teams[winner], randomChallenger()];
       startRound();
@@ -568,20 +604,87 @@ function drawDead(u) {
 
 // ---------- loop & controls ----------
 let last = performance.now();
+// Title screen: index.html in a full-window overlay. The arena waits between battles until
+// the home page's countdown ends (it posts TITLE_DONE), then the next battle starts.
+const TITLE_DONE = 'forever-arena:title-done';
+function showTitle() {
+  titleOn = true;
+  const ov = document.getElementById('title-overlay');
+  document.getElementById('title-frame').src = 'index.html';
+  ov.hidden = false;
+}
+
+function hideTitle() {
+  const ov = document.getElementById('title-overlay');
+  ov.hidden = true;
+  document.getElementById('title-frame').src = 'about:blank';
+  titleOn = false;   // update() then starts the next battle
+}
+
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (!paused) for (let i = 0; i < timeScale; i++) update(dt);
+  if (!paused) for (let i = 0; i < timeScale && !titleOn; i++) update(dt);
   draw();
   requestAnimationFrame(frame);
 }
 
 document.getElementById('new').onclick = newGame;
-document.getElementById('clear').onclick = () => {
-  boards = { leaders: [], losers: [] };
-  saveBoards();
-  renderBoards();
+// settings.html (another tab) changes the boards, round counter and settings in localStorage;
+// the storage event brings them into this running arena.
+// ---------- settings view (arena.html#settings) ----------
+// Lives in this page, not a separate file: Firefox gives each local file its own storage,
+// so a separate settings page couldn't reach the arena's boards.
+const $id = id => document.getElementById(id);
+function renderSettings() {
+  $id('board-counts').textContent = `Leaderboard: ${boards.leaders.length} teams. Loser board: ${boards.losers.length} teams.`;
+  $id('round-now').textContent = `Current round: ${round}. Resetting makes the next battle round 1 and restarts the title screen count.`;
+}
+function showSettings() {
+  const open = location.hash === '#settings';
+  $id('settings').hidden = !open;
+  if (open) {
+    $id('title-every').value = settings.titleEvery;
+    for (const m of ['title-msg', 'board-msg', 'round-msg']) $id(m).textContent = '';
+    renderSettings();
+  }
+}
+window.addEventListener('hashchange', showSettings);
+$id('settings-close').onclick = () => {
+  history.replaceState(null, '', location.pathname + location.search);   // drop #settings
+  showSettings();
 };
+$id('save-title').onclick = () => {
+  const n = Math.round(+$id('title-every').value);
+  if (!Number.isFinite(n) || n < 0 || n > 10000) { $id('title-msg').textContent = 'Enter a whole number from 0 to 10000.'; return; }
+  settings = { ...settings, titleEvery: n };
+  saveSettings(settings);
+  $id('title-every').value = n;
+  $id('title-msg').textContent = n ? `Saved: title screen every ${n} battles.` : 'Saved: title screen off.';
+};
+$id('clear-leaders').onclick = () => {
+  boards.leaders = []; saveBoards(); renderBoards(); renderSettings();
+  $id('board-msg').textContent = 'Leaderboard cleared.';
+};
+$id('clear-losers').onclick = () => {
+  boards.losers = []; saveBoards(); renderBoards(); renderSettings();
+  $id('board-msg').textContent = 'Loser board cleared.';
+};
+$id('reset-rounds').onclick = () => {
+  round = 0; battles = 0; titleShownFor = 0; roundResets++;
+  saveBoards(); renderSettings();
+  log('Round counter reset');
+  $id('round-msg').textContent = 'Round counter reset. The next battle is round 1.';
+};
+
+// Another arena tab (same browser storage) can change the boards or reset the round.
+window.addEventListener('storage', ev => { if (ev.key === STORE_KEY || ev.key === SETTINGS_KEY) syncFromStorage(); });
+// Returning with the Back button restores this page from the browser's page cache, which
+// misses storage events fired while it was away.
+window.addEventListener('pageshow', ev => { if (ev.persisted) syncFromStorage(); });
+window.addEventListener('message', ev => {
+  if (ev.data === TITLE_DONE && titleOn && ev.source === document.getElementById('title-frame').contentWindow) hideTitle();
+});
 document.getElementById('pause').onclick = e => {
   paused = !paused;
   e.target.textContent = paused ? 'Resume' : 'Pause';
@@ -595,4 +698,5 @@ document.querySelectorAll('.speed').forEach(btn => {
 
 loadBoards();
 newGame();
+showSettings();
 requestAnimationFrame(frame);

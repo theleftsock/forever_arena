@@ -1,9 +1,9 @@
 // Headless balance simulation of the browser version: node tools/sim/balance_sim.js
 const fs=require('fs');const vm=require('vm');const path=require('path');const B=f=>fs.readFileSync(path.join(__dirname,'../../browser',f),'utf8');
 const el=()=>({getContext:()=>new Proxy({},{get:()=>()=>{},set:()=>true}),width:640,height:640,innerHTML:'',prepend(){},appendChild(){},removeChild(){},childNodes:[],style:{},classList:{toggle(){}},dataset:{}});
-const c={document:{getElementById:el,createElement:el,querySelectorAll:()=>[]},performance:{now:()=>0},requestAnimationFrame(){},Math,console,JSON,String,Object};
+const c={window:{addEventListener(){}},location:{hash:'',pathname:'',search:''},history:{replaceState(){}},localStorage:{getItem:()=>null,setItem(){}},document:{getElementById:el,createElement:el,querySelectorAll:()=>[]},performance:{now:()=>0},requestAnimationFrame(){},Math,console,JSON,String,Object};
 vm.createContext(c);
-vm.runInContext(B('data.js')+B('sprites.js')+B('sprite-variants.js')+B('game.js')+`
+vm.runInContext(B('settings.js')+B('data.js')+B('sprites.js')+B('sprite-variants.js')+B('game.js')+`
 ;const N=1000;let timeouts=0,dur=0,maxStreak=0;const cw={},cg={};
 for(let r=0;r<N;r++){ while(winner===null){update(0.02)} 
  dur+=elapsed; if(elapsed>=TIME_LIMIT)timeouts++;

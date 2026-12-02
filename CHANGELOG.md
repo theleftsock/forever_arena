@@ -8,6 +8,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 - Browser: monster damage raised ~14% (Dragon mag 21→24, Minotaur phys 22→25, Golem phys 19→22, Slime phys 12→14 / mag 11→13); each now wins ~60% against a fresh random team.
 - Browser: damage, heal and miss numbers last 3 s, rise slower, and share one stack of up to 3 rows per character without overlapping.
 - Browser: default speed 4x (was 8x).
+- Browser: home page tagline removed.
+
+### Added
+- Browser: home page counts down 15 s to the arena, with a Pause button.
+- Browser: team names add adjectives Steel, Stone, White, Black, Tamed and nouns Monkeys, Pirates, Torches, Cats, Dogs, Storms, Gorillas.
+- Browser: every 50 battles (adjustable in settings) the title screen shows over the arena; its countdown (or Enter the Arena) returns to the game, and Pause holds it.
+- Browser: settings view (`arena.html#settings`, opened from the home page and the arena's Settings button): battles between title screens (0 = off), Clear Leaderboard, Clear Loser Board, and Reset Round Counter. Saved in localStorage. It is part of the arena page so it works when the files are opened directly in Firefox, which gives each local file its own storage. The Clear Boards button moved off the arena page.
 
 ## [0.3.0] - 2026-11-28 (firmware and browser)
 

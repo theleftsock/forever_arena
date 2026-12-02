@@ -16,7 +16,6 @@
   h1 { font-family: 'Jacquarda Bastarda 9', 'UnifrakturMaguntia', 'Old English Text MT', Georgia, serif;
        font-weight: 400; font-size: clamp(48px, 13vw, 96px); line-height: 0.9; margin: 0; text-align: center;
        color: #111; text-shadow: 3px 3px 0 #c0392b; letter-spacing: 1px; }
-  .tag { color: #555; font-size: 13px; margin: 0; text-align: center; }
   canvas { image-rendering: pixelated; display: block; }
   nav { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   nav a { font: 600 15px system-ui, sans-serif; color: #111; text-decoration: none; border: 2px solid #111;
@@ -25,17 +24,23 @@
   nav a:active { transform: translate(3px, 3px); box-shadow: none; }
   nav a.primary { background: #111; color: #fff; }
   nav a.primary:hover { background: #fff; color: #111; }
+  .countdown { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #555; }
+  .countdown b { font-size: 18px; color: #111; min-width: 1.5em; display: inline-block; text-align: center; }
+  .countdown button { font: 600 12px system-ui, sans-serif; border: 2px solid #111; background: #fff; padding: 3px 10px;
+                      cursor: pointer; box-shadow: 2px 2px 0 #111; }
+  .countdown button:active { transform: translate(2px, 2px); box-shadow: none; }
 </style>
 </head>
 <body>
 <div class="arena">
   <h1>Forever<br>Arena</h1>
-  <p class="tag">Two teams. One circle. Winners stay, forever.</p>
   <canvas id="march" width="140" height="30"></canvas>
   <nav>
     <a class="primary" href="arena.html">Enter the Arena</a>
     <a href="sprites.html">Sprite Gallery</a>
+    <a href="arena.html#settings">Settings</a>
   </nav>
+  <div class="countdown"><span id="cd-text">Arena starts in <b id="cd">15</b></span><button id="cd-pause">Pause</button></div>
 </div>
 
 <script src="sprites.js"></script>
@@ -72,6 +77,41 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// ---------- countdown to the arena ----------
+// Opened on its own: goes to arena.html when it reaches 0.
+// Shown inside the arena's title break (an iframe): tells the arena to carry on instead, and the
+// links act on the whole window. Pause stops the count; the arena waits while it is paused.
+const COUNTDOWN = 15;   // seconds
+const TITLE_DONE = 'forever-arena:title-done';   // same message game.js listens for
+const embedded = window.top !== window.self;
+let left = COUNTDOWN * 1000, lastTick = performance.now(), cdPaused = false, done = false;
+
+function finish() {
+  if (done) return;
+  done = true;
+  if (embedded) parent.postMessage(TITLE_DONE, '*');
+  else location.href = 'arena.html';
+}
+
+function tick() {
+  const now = performance.now();
+  if (!cdPaused) left -= now - lastTick;
+  lastTick = now;
+  document.getElementById('cd').textContent = Math.max(0, Math.ceil(left / 1000));
+  if (left <= 0) finish(); else setTimeout(tick, 200);
+}
+document.getElementById('cd-pause').onclick = e => {
+  cdPaused = !cdPaused;
+  e.target.textContent = cdPaused ? 'Resume' : 'Pause';
+  document.getElementById('cd-text').firstChild.textContent = cdPaused ? 'Paused at ' : 'Arena starts in ';
+};
+if (embedded) {
+  // "Enter the Arena" goes straight back to the running arena; other links replace the whole window.
+  document.querySelector('a.primary').onclick = e => { e.preventDefault(); finish(); };
+  document.querySelectorAll('nav a:not(.primary)').forEach(a => { a.target = '_top'; });
+}
+tick();
 </script>
 </body>
 </html>

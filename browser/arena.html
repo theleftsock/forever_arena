@@ -28,16 +28,60 @@
   ol { margin: 0; padding-left: 22px; font-size: 13px; }
   li { margin-bottom: 4px; }
   .champ { color: #b8860b; font-weight: bold; }
+  /* title screen break (game.js showTitle): home page over everything, click to skip */
+  #title-overlay { position: fixed; inset: 0; background: #fff; z-index: 10; }
+  #title-overlay[hidden] { display: none; }
+  #title-overlay iframe { width: 100%; height: 100%; border: 0; }
+  /* settings view (game.js): full window over the arena, which keeps running underneath */
+  #settings { position: fixed; inset: 0; background: #fff; z-index: 9; overflow-y: auto; padding: 16px; }
+  #settings[hidden] { display: none; }
+  #settings main { max-width: 560px; }
+  #settings h1 { font-size: 20px; margin: 0 0 12px; }
+  #settings section { border: 1px solid #ddd; border-radius: 4px; padding: 10px 12px; margin-bottom: 12px; }
+  #settings h2 { font-size: 15px; margin: 0 0 6px; }
+  #settings p { margin: 0 0 8px; color: #555; font-size: 13px; }
+  #settings button { padding: 4px 10px; margin: 0 6px 4px 0; cursor: pointer; }
+  #settings input[type=number] { width: 90px; padding: 3px 6px; font: inherit; }
+  #settings .msg { color: #2a9d4b; font-size: 12px; min-height: 1.4em; }
   #log { font: 12px monospace; height: 160px; overflow-y: auto; border: 1px solid #ddd; padding: 6px; }
 </style>
 </head>
 <body>
+<div id="title-overlay" hidden><iframe id="title-frame" title="Forever Arena title screen"></iframe></div>
+<div id="settings" hidden>
+  <main>
+    <h1>Settings</h1>
+    <p>Saved in this browser. The arena keeps playing while this is open.</p>
+    <section>
+      <h2>Title screen</h2>
+      <p>Show the title screen for 15 seconds every this many battles. 0 turns it off.</p>
+      <label>Battles between title screens <input id="title-every" type="number" min="0" max="10000" step="1"></label>
+      <button id="save-title">Save</button>
+      <div class="msg" id="title-msg"></div>
+    </section>
+    <section>
+      <h2>Boards</h2>
+      <p id="board-counts"></p>
+      <button id="clear-leaders">Clear Leaderboard</button>
+      <button id="clear-losers">Clear Loser Board</button>
+      <div class="msg" id="board-msg"></div>
+    </section>
+    <section>
+      <h2>Round counter</h2>
+      <p id="round-now"></p>
+      <button id="reset-rounds">Reset Round Counter</button>
+      <div class="msg" id="round-msg"></div>
+    </section>
+    <button id="settings-close">Back to the Arena</button>
+  </main>
+</div>
 <div class="layout">
   <canvas id="arena" width="640" height="640"></canvas>
 
   <div class="col">
     <div class="controls">
       <button onclick="location.href='index.html'">Home</button>
+      <button onclick="location.hash = 'settings'">Settings</button>
       <button id="new">New Teams</button>
       <button id="pause">Pause</button>
       <button class="speed" data-s="1">1x</button>
@@ -58,7 +102,6 @@
   <div class="col">
     <h2 class="board">Leaderboard</h2>
     <ol id="leaders" class="board-list"></ol>
-    <div class="controls"><button id="clear">Clear Boards</button></div>
   </div>
 
   <div class="col">
@@ -67,6 +110,7 @@
   </div>
 </div>
 
+  <script src="settings.js"></script>
   <script src="data.js"></script>
   <script src="sprites.js"></script>
   <script src="sprite-variants.js"></script>

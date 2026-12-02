@@ -109,5 +109,7 @@ const ITEMS = {
 // ---------- random names ----------
 const NAME_START = ['Bra', 'Elo', 'Gro', 'Vex', 'Ka', 'Mor', 'Thi', 'Lu', 'Dra', 'Syl', 'Ora', 'Fen', 'Zu', 'Ish', 'Rok', 'Bel'];
 const NAME_END   = ['kka', 'wen', 'm', 'ra', 'dor', 'lin', 'th', 'via', 'gan', 'mir', 'ek', 'ys', 'na', 'rik', 'ox', 'elle'];
-const TEAM_ADJ   = ['Iron', 'Crimson', 'Silent', 'Wild', 'Golden', 'Storm', 'Ashen', 'Frost', 'Grim', 'Lucky', 'Hollow', 'Brass'];
-const TEAM_NOUN  = ['Wolves', 'Ravens', 'Blades', 'Owls', 'Hammers', 'Vipers', 'Lions', 'Moths', 'Fangs', 'Wardens', 'Toads', 'Comets'];
+const TEAM_ADJ   = ['Iron', 'Crimson', 'Silent', 'Wild', 'Golden', 'Storm', 'Ashen', 'Frost', 'Grim', 'Lucky', 'Hollow', 'Brass',
+                    'Steel', 'Stone', 'White', 'Black', 'Tamed'];
+const TEAM_NOUN  = ['Wolves', 'Ravens', 'Blades', 'Owls', 'Hammers', 'Vipers', 'Lions', 'Moths', 'Fangs', 'Wardens', 'Toads', 'Comets',
+                    'Monkeys', 'Pirates', 'Torches', 'Cats', 'Dogs', 'Storms', 'Gorillas'];
