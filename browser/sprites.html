@@ -43,7 +43,7 @@
 // Constants copied from game.js
 const SIDE_COLORS = ['#2a9d4b', '#c0392b'];
 const UNIT_R = 12;
-const CLASSES = ['warrior', 'tank', 'archer', 'mage', 'healer'];
+const CLASSES = ['warrior', 'tank', 'archer', 'mage', 'healer', 'robot', 'skeleton', 'skeletonMage', 'necromancer'];
 
 function outside(rows) {                   // filled cells whose center is past 5.75 cells from grid center
   let n = 0;
@@ -149,6 +149,12 @@ function render() {
     const row = document.createElement('div'); row.className = 'row';
     for (const [name, rows] of Object.entries(SPRITE_MONSTERS))
       row.append(card(name[0].toUpperCase() + name.slice(1), rows, false, opts, 1.8));   // MONSTER_SIZE in data.js
+    gallery.append(h, row);
+  }
+  if (SPRITES.sphere) {
+    const h = document.createElement('h2'); h.textContent = 'Summoned (Summoner spheres, drawn 0.5× hero size; the Summoner uses the mage designs)';
+    const row = document.createElement('div'); row.className = 'row';
+    row.append(card('Sphere', SPRITES.sphere, false, opts, 0.5));   // MINION_SIZE in game.js
     gallery.append(h, row);
   }
 }

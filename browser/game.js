@@ -16,11 +16,12 @@ let teams, units, projectiles, beams, floaters, winner, elapsed, intermission;
 let round = 0;
 let boards = { leaders: [], losers: [] };
 let timeScale = 4, paused = false;   // default 4x
-// Title screen break: every settings.titleEvery battles the home page (index.html) shows;
+// Title screen break: after each round whose number (shown on screen) is a multiple of
+// settings.titleEvery, the home page (index.html) shows;
 // its own countdown (with Pause) ends the break.
 let settings = loadSettings();
-let battles = 0, titleOn = false;   // battles finished since the page loaded; title screen showing
-let titleShownFor = 0;               // battle count the title last showed after (shows once per multiple)
+let titleOn = false;                 // title screen showing
+let titleShownFor = 0;               // round the title last showed after (shows once per multiple)
 
 // ---------- helpers ----------
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -54,11 +55,15 @@ const itemsFor = (cls, slot) =>
   Object.keys(ITEMS).filter(id => ITEMS[id].slot === slot && ITEMS[id].classes.includes(cls));
 
 // Sprite design keys for a class: 'A' = SPRITES[cls], others from SPRITE_VARIANTS (sprite-variants.js, optional).
+// A class with spriteAs (Summoner) uses another class's designs.
+const spriteClass = cls => CLASSES[cls]?.spriteAs || cls;
 const spriteKeys = cls =>
-  ['A', ...Object.keys((typeof SPRITE_VARIANTS !== 'undefined' && SPRITE_VARIANTS[cls]) || {})];
-const spriteRows = (cls, key) =>
-  (key !== 'A' && typeof SPRITE_VARIANTS !== 'undefined' && SPRITE_VARIANTS[cls]?.[key]) ||
-  SPRITES[cls] || SPRITE_MONSTERS[cls];
+  ['A', ...Object.keys((typeof SPRITE_VARIANTS !== 'undefined' && SPRITE_VARIANTS[spriteClass(cls)]) || {})];
+const spriteRows = (cls, key) => {
+  cls = spriteClass(cls);
+  return (key !== 'A' && typeof SPRITE_VARIANTS !== 'undefined' && SPRITE_VARIANTS[cls]?.[key]) ||
+    SPRITES[cls] || SPRITE_MONSTERS[cls];
+};
 
 function randomMember() {
   const cls = pick(HERO_CLASSES);
@@ -156,13 +161,19 @@ function dealHit(src, tgt) {
     const power = src.stats[type] * (sc[type] || 0);
     if (power < 1) continue;
     const mitigation = type === 'phys' ? tgt.stats.armor : tgt.stats.res;
-    parts.push({ type, dmg: Math.round(Math.max(1, power - mitigation * 0.5) * rand(0.85, 1.15) * dmgMult()) });
+    const ward = src.minion ? 1 - (tgt.stats.summonWard || 0) : 1;   // Warded Shield vs summoned creatures
+    parts.push({ type, dmg: Math.round(Math.max(1, power - mitigation * 0.5) * rand(0.85, 1.15) * dmgMult() * ward) });
   }
+  let dealt = 0;
   parts.forEach((p, i) => {
+    dealt += Math.min(tgt.hp, p.dmg);
     tgt.hp = Math.max(0, tgt.hp - p.dmg);
     floater(tgt, `-${p.dmg}`, FX_COLORS[p.type], (i - (parts.length - 1) / 2) * 22, i === 0);
   });
-  if (!alive(tgt)) log(`${src.name} defeated ${tgt.name}`, SIDE_COLORS[src.side]);
+  // Life drain (Necromancer, Giant Skull): heal a fraction of the damage actually dealt.
+  const drained = Math.min(src.stats.maxHp - src.hp, Math.round(dealt * (src.stats.drain || 0)));
+  if (drained > 0) { src.hp += drained; floater(src, `+${drained}`, FX_COLORS.heal); }
+  if (!alive(tgt) && !tgt.minion) log(`${src.name} defeated ${tgt.name}`, SIDE_COLORS[src.side]);
 }
 
 function meleeAttack(u, t) {
@@ -201,6 +212,30 @@ function approachAndStrike(u, t, dt) {
   else if (u.cd <= 0) meleeAttack(u, t);
 }
 
+// ---------- summoning ----------
+const MINION_SIZE = 0.5;   // spheres are drawn and collide at 0.5x a hero
+function summon(u, t) {
+  u.summonTimer = u.stats.summonCd;
+  const base = CLASSES.sphere.base, mag = u.stats.mag;
+  const stats = { ...base, hit: u.stats.hit,
+    maxHp: Math.round(base.maxHp + mag * u.stats.summonHp), mag: base.mag + mag * u.stats.summonPower };
+  // appear beside the summoner, on the side toward its target
+  const a = Math.atan2(t.y - u.y, t.x - u.x) + rand(-0.8, 0.8);
+  units.push({
+    name: '', cls: 'sphere', side: u.side, stats, hp: stats.maxHp, size: MINION_SIZE, r: UNIT_R * MINION_SIZE,
+    x: u.x + Math.cos(a) * 22, y: u.y + Math.sin(a) * 22,
+    cd: 0.4, healTimer: 0, swing: 0, target: null, strafeDir: 1, facing: 1,
+    minion: true, owner: u, life: u.stats.summonLife,
+  });
+  beams.push({ a: u, b: units[units.length - 1], t: 0, color: FX_COLORS.mag });
+}
+
+// Spheres expire after their lifetime or when their summoner dies, and are removed (no X mark).
+function updateMinions(dt) {
+  for (const m of units) if (m.minion && alive(m) && ((m.life -= dt) <= 0 || !alive(m.owner))) m.hp = 0;
+  units = units.filter(o => !o.minion || alive(o));
+}
+
 // ---------- AI behaviors ----------
 const BEHAVIORS = {
   melee(u, dt) {
@@ -211,7 +246,7 @@ const BEHAVIORS = {
   tank(u, dt) {
     const enemies = enemiesOf(u);
     if (!enemies.length) return;
-    const ward = alliesOf(u).filter(a => a !== u).sort((a, b) => hpPct(a) - hpPct(b))[0];
+    const ward = alliesOf(u).filter(a => a !== u && !a.minion).sort((a, b) => hpPct(a) - hpPct(b))[0];
     let t = null;
     if (ward) {
       const e = nearest(ward, enemies);
@@ -230,8 +265,23 @@ const BEHAVIORS = {
     if (d <= u.stats.range && u.cd <= 0) rangedAttack(u, t);
   },
 
+  // Kites like a ranged unit; summons spheres up to its cap, and fires a weak orb when at the cap.
+  summoner(u, dt) {
+    const t = pickTarget(u);
+    if (!t) return;
+    u.target = t;
+    const d = reach(u, t);
+    if (d < u.stats.preferredDist * 0.75) moveAway(u, t, dt, u.stats.kiteSpeedMult);
+    else if (d > u.stats.range) moveToward(u, t.x, t.y, dt, u.stats.range * 0.9 + extra(u, t));
+    u.summonTimer = (u.summonTimer ?? 0.5) - dt;
+    const mine = units.filter(o => o.owner === u && alive(o)).length;
+    if (mine < u.stats.summonMax) {
+      if (u.summonTimer <= 0) summon(u, t);
+    } else if (d <= u.stats.range && u.cd <= 0) rangedAttack(u, t);
+  },
+
   healer(u, dt) {
-    const allies = alliesOf(u);
+    const allies = alliesOf(u).filter(a => !a.minion);   // summoned spheres aren't healed
     const threat = pickTarget(u);
     const hurt = allies.filter(a => hpPct(a) < 0.95).sort((a, b) => hpPct(a) - hpPct(b))[0];
 
@@ -318,7 +368,6 @@ function endRound(winSide, reason) {
   intermission = INTERMISSION;
   const w = teams[winSide], l = teams[1 - winSide];
   w.wins++;
-  battles++;
 
   const entry = boards.leaders.find(e => e.id === w.id);
   if (entry) entry.wins = w.wins;
@@ -352,7 +401,7 @@ function saveBoards() {
   // A reset made elsewhere (settings.html, or another arena tab) wins over this tab's round.
   const d = readStore();
   if (d && (d.resets || 0) > roundResets) {
-    roundResets = d.resets; round = d.round || 0; battles = 0; titleShownFor = 0;
+    roundResets = d.resets; round = d.round || 0; titleShownFor = 0;
     log('Round counter reset');
   }
   try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...boards, round, resets: roundResets })); } catch { /* ignore */ }
@@ -368,7 +417,7 @@ function syncFromStorage() {
   if ((d.resets || 0) !== roundResets) {
     roundResets = d.resets || 0;
     round = d.round || 0;
-    battles = 0; titleShownFor = 0;
+    titleShownFor = 0;
     log('Round counter reset');
   }
   renderBoards();
@@ -424,7 +473,7 @@ function update(dt) {
   if (winner !== null) {
     intermission -= dt;
     if (intermission <= 0) {
-      if (settings.titleEvery > 0 && battles % settings.titleEvery === 0 && titleShownFor !== battles) { titleShownFor = battles; showTitle(); return; }
+      if (settings.titleEvery > 0 && round % settings.titleEvery === 0 && titleShownFor !== round) { titleShownFor = round; showTitle(); return; }
       // winners stay as champion; a fresh random team challenges them
       teams = [teams[winner], randomChallenger()];
       startRound();
@@ -438,6 +487,7 @@ function update(dt) {
     u.cd -= dt; u.healTimer -= dt; u.swing -= dt;
     BEHAVIORS[CLASSES[u.cls].behavior](u, dt);
   }
+  updateMinions(dt);
   separate();
   units.forEach(clampToArena);
 
@@ -452,12 +502,13 @@ function update(dt) {
   }
   projectiles = projectiles.filter(p => !p.done);
 
-  const aliveSide = [0, 1].map(s => units.some(u => u.side === s && alive(u)));
+  // summoned spheres don't count: a side is beaten when its real members are down
+  const aliveSide = [0, 1].map(s => units.some(u => u.side === s && alive(u) && !u.minion));
   if (!aliveSide[0] || !aliveSide[1]) {
     endRound(aliveSide[0] ? 0 : 1);
   } else if (elapsed >= TIME_LIMIT) {
     // average HP % so a solo monster and a team of two compare fairly
-    const score = s => { const us = units.filter(u => u.side === s); return us.reduce((t, u) => t + hpPct(u), 0) / us.length; };
+    const score = s => { const us = units.filter(u => u.side === s && !u.minion); return us.reduce((t, u) => t + hpPct(u), 0) / us.length; };
     const a = score(0), b = score(1);
     endRound(a === b ? (Math.random() < 0.5 ? 0 : 1) : a > b ? 0 : 1, 'on time (HP %)');
   }
@@ -485,7 +536,7 @@ function draw() {
 
   for (const b of beams) {
     ctx.globalAlpha = 1 - b.t / 0.35;
-    ctx.strokeStyle = FX_COLORS.heal;
+    ctx.strokeStyle = b.color || FX_COLORS.heal;
     ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(b.a.x, b.a.y); ctx.lineTo(b.b.x, b.b.y); ctx.stroke();
     ctx.globalAlpha = 1;
@@ -584,6 +635,7 @@ function drawUnit(u) {
   ctx.fillRect(bx, by, bw * pct, bh);
   ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
 
+  if (u.minion) return;   // summoned spheres: no name
   ctx.fillStyle = '#111';
   ctx.font = '11px system-ui';
   ctx.fillText(u.name, u.x, u.y + radius(u) + 13);
@@ -660,7 +712,7 @@ $id('save-title').onclick = () => {
   settings = { ...settings, titleEvery: n };
   saveSettings(settings);
   $id('title-every').value = n;
-  $id('title-msg').textContent = n ? `Saved: title screen every ${n} battles.` : 'Saved: title screen off.';
+  $id('title-msg').textContent = n ? `Saved: title screen after rounds ${n}, ${2 * n}, ${3 * n}, ...` : 'Saved: title screen off.';
 };
 $id('clear-leaders').onclick = () => {
   boards.leaders = []; saveBoards(); renderBoards(); renderSettings();
@@ -671,7 +723,7 @@ $id('clear-losers').onclick = () => {
   $id('board-msg').textContent = 'Loser board cleared.';
 };
 $id('reset-rounds').onclick = () => {
-  round = 0; battles = 0; titleShownFor = 0; roundResets++;
+  round = 0; titleShownFor = 0; roundResets++;
   saveBoards(); renderSettings();
   log('Round counter reset');
   $id('round-msg').textContent = 'Round counter reset. The next battle is round 1.';

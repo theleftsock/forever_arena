@@ -170,9 +170,9 @@ Values before attribute points and items.
 - R-30a: 4-column grid layout: arena canvas | teams + log | leaderboard | loser board. Columns scale with window width (arena ≈ 2.2 : 1.3 : 1 : 1); canvas scales to its column, capped to viewport height. Collapses to 2 columns under 1200 px and 1 column under 720 px.
 - R-31: Side panel: controls, color legend, both teams' members with items, attribute points and derived stats, combat log.
 - R-32: Controls: New Teams, Pause/Resume, speed 1x/2x/4x/8x (default 4x), Settings (opens the settings view, `arena.html#settings`).
-- R-32a: Every N battles (setting, default 50, 0 = off; counted from page load or the last round reset) the arena shows the title screen (`index.html`) over the game, which waits. The title screen's countdown (R-32c) ends the break and the next battle starts.
+- R-32a: After every round whose number is a multiple of N (setting, default 50, 0 = off) the arena shows the title screen (`index.html`) over the game, which waits. The title screen's countdown (R-32c) ends the break and the next battle starts.
 - R-32c: The home page counts down 15 s with a Pause/Resume button, then opens the arena. Inside the arena's title break it returns to the running arena instead, and Enter the Arena returns immediately.
-- R-32b: Settings view inside the arena page (`arena.html#settings`, linked from the home page and the arena's Settings button; `settings.html` redirects there): battles between title screens, Clear Leaderboard, Clear Loser Board, Reset Round Counter (next battle is round 1). Saved in localStorage. It is part of the arena page, not a separate file, because Firefox gives each local file its own storage.
+- R-32b: Settings view inside the arena page (`arena.html#settings`, linked from the home page and the arena's Settings button; `settings.html` redirects there): title screen every N rounds, Clear Leaderboard, Clear Loser Board, Reset Round Counter (next battle is round 1). Saved in localStorage. It is part of the arena page, not a separate file, because Firefox gives each local file its own storage.
 - R-33: Canvas shows round number, timer, sudden-death indicator and winner banner.
 
 ## 12. Future Work

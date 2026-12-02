@@ -28,7 +28,7 @@
   ol { margin: 0; padding-left: 22px; font-size: 13px; }
   li { margin-bottom: 4px; }
   .champ { color: #b8860b; font-weight: bold; }
-  /* title screen break (game.js showTitle): home page over everything, click to skip */
+  /* title screen break (game.js showTitle): home page over everything; its countdown ends it */
   #title-overlay { position: fixed; inset: 0; background: #fff; z-index: 10; }
   #title-overlay[hidden] { display: none; }
   #title-overlay iframe { width: 100%; height: 100%; border: 0; }
@@ -54,8 +54,8 @@
     <p>Saved in this browser. The arena keeps playing while this is open.</p>
     <section>
       <h2>Title screen</h2>
-      <p>Show the title screen for 15 seconds every this many battles. 0 turns it off.</p>
-      <label>Battles between title screens <input id="title-every" type="number" min="0" max="10000" step="1"></label>
+      <p>Show the title screen after every round whose number is a multiple of this (20 = after rounds 20, 40, 60, ...). 0 turns it off.</p>
+      <label>Title screen every <input id="title-every" type="number" min="0" max="10000" step="1"> rounds</label>
       <button id="save-title">Save</button>
       <div class="msg" id="title-msg"></div>
     </section>

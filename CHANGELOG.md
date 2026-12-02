@@ -4,17 +4,34 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
+### Changed (title screen)
+- Browser: the title screen shows after rounds that are multiples of the setting (the round number on screen), instead of counting battles since the page loaded.
+
+### Added (new classes)
+- Browser: four hero classes, each with a sprite (no alternate designs yet) and items:
+  - Robot (melee): HP 170, armor 12, res 1, speed 50, phys 11. Heavy plating, weak to magic, slow.
+  - Skeleton (melee): HP 120, armor 8, res 2, speed 70, phys 12, attack every 0.8 s. Fast and fragile.
+  - Skeleton Mage (ranged magic): HP 85, armor 4, res 8, mag 12, range 190. Long-range glass cannon.
+  - Necromancer (ranged magic): HP 95, armor 2, res 7, mag 9, range 160. Heals 35% of the damage it deals.
+- Browser: Summoner hero (uses the mage sprites): HP 95, armor 2, res 6, mag 6, range 170. Keeps its distance and every 4 s summons a sphere (up to 2 at once) that rushes the nearest enemy and hits for physical damage; spheres last 10 s, scale with the Summoner's magic, and vanish when it dies. At the cap it fires a weak orb. Spheres don't count toward winning, aren't healed, and are drawn as team-colored balls.
+- Browser: Warded Shield (armor slot; Warrior, Tank, Robot): res +6, armor +2, speed −6, and 30% less damage from summoned creatures.
+- Browser: Summoner spheres hit for magic damage (was physical), so resistance reduces it.
+- Browser: Giant Skull monster (melee, physical and magic damage): HP 300, armor 8, res 8, phys 16, mag 8. Advantage: life drain, heals 40% of the damage it deals. Wins ~60% against a fresh random team.
+- Browser: life drain (`drain` stat): the attacker heals that fraction of the damage it actually deals, shown as a heal number.
+
 ### Changed
 - Browser: monster damage raised ~14% (Dragon mag 21→24, Minotaur phys 22→25, Golem phys 19→22, Slime phys 12→14 / mag 11→13); each now wins ~60% against a fresh random team.
 - Browser: damage, heal and miss numbers last 3 s, rise slower, and share one stack of up to 3 rows per character without overlapping.
 - Browser: default speed 4x (was 8x).
 - Browser: home page tagline removed.
+- Browser: home page title font is Grenze Gotisch (was Jacquarda Bastarda 9); the five sprites under it are picked at random on each load from every hero design, monster and the summoned sphere.
+- Browser: summoned sphere is a small yellow creature with two legs (feet in team color), drawn at 0.5x, and shown on the sprite gallery.
 
 ### Added
 - Browser: home page counts down 15 s to the arena, with a Pause button.
 - Browser: team names add adjectives Steel, Stone, White, Black, Tamed and nouns Monkeys, Pirates, Torches, Cats, Dogs, Storms, Gorillas.
 - Browser: every 50 battles (adjustable in settings) the title screen shows over the arena; its countdown (or Enter the Arena) returns to the game, and Pause holds it.
-- Browser: settings view (`arena.html#settings`, opened from the home page and the arena's Settings button): battles between title screens (0 = off), Clear Leaderboard, Clear Loser Board, and Reset Round Counter. Saved in localStorage. It is part of the arena page so it works when the files are opened directly in Firefox, which gives each local file its own storage. The Clear Boards button moved off the arena page.
+- Browser: settings view (`arena.html#settings`, opened from the home page and the arena's Settings button): title screen every N rounds (0 = off), Clear Leaderboard, Clear Loser Board, and Reset Round Counter. Saved in localStorage. It is part of the arena page so it works when the files are opened directly in Firefox, which gives each local file its own storage. The Clear Boards button moved off the arena page.
 
 ## [0.3.0] - 2026-11-28 (firmware and browser)
 

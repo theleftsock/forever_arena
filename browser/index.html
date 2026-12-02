@@ -7,14 +7,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Title font; falls back to a serif when offline -->
-<link href="https://fonts.googleapis.com/css2?family=Jacquarda+Bastarda+9&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&display=swap" rel="stylesheet">
 <style>
   body { margin: 0; background: #fff; color: #111; font: 14px/1.4 system-ui, sans-serif;
          min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
   .arena { position: relative; width: min(560px, 92vw); aspect-ratio: 1; border: 3px solid #111; border-radius: 50%;
            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
-  h1 { font-family: 'Jacquarda Bastarda 9', 'UnifrakturMaguntia', 'Old English Text MT', Georgia, serif;
-       font-weight: 400; font-size: clamp(48px, 13vw, 96px); line-height: 0.9; margin: 0; text-align: center;
+  h1 { font-family: 'Grenze Gotisch', 'UnifrakturMaguntia', 'Old English Text MT', Georgia, serif;
+       font-weight: 700; font-size: clamp(48px, 13vw, 96px); line-height: 0.9; margin: 0; text-align: center;
        color: #111; text-shadow: 3px 3px 0 #c0392b; letter-spacing: 1px; }
   canvas { image-rendering: pixelated; display: block; }
   nav { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
@@ -44,16 +44,25 @@
 </div>
 
 <script src="sprites.js"></script>
+<script src="sprite-variants.js"></script>
 <script>
-// The five class sprites, drawn exactly as in game (2 px tall x 1.6 px wide per cell), bobbing in place.
+// Five sprites picked at random on each load from every design: heroes (all designs),
+// monsters and the Summoner's sphere. Drawn as in game (2 px tall x 1.6 px wide per cell), bobbing.
+// The first three face right in green, the last two face left in red.
 const TEAM = ['#2a9d4b', '#c0392b'];
-const ORDER = [['tank', 0], ['warrior', 0], ['healer', 0], ['archer', 1], ['mage', 1]];
+const POOL = [
+  ...Object.values(SPRITES),
+  ...Object.values(SPRITE_VARIANTS).flatMap(Object.values),
+  ...Object.values(SPRITE_MONSTERS),
+];
+for (let i = POOL.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [POOL[i], POOL[j]] = [POOL[j], POOL[i]]; }
+const ORDER = POOL.slice(0, 5).map((rows, i) => [rows, i < 3 ? 0 : 1]);
 const ZOOM = 3;
 const cv = document.getElementById('march'), g = cv.getContext('2d');
 cv.style.width = cv.width * ZOOM + 'px'; cv.style.height = cv.height * ZOOM + 'px';
 
-const imgs = ORDER.map(([cls, side]) => {
-  const rows = SPRITES[cls], c = document.createElement('canvas');
+const imgs = ORDER.map(([rows, side]) => {
+  const c = document.createElement('canvas');
   c.width = 12; c.height = 12;
   const s = c.getContext('2d');
   rows.forEach((row, y) => [...row].forEach((ch, x) => {
