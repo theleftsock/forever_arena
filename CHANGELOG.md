@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
+### Changed
+- Browser: monsters ignore summoned spheres and never target or chase them (spheres can still hit monsters). Monsters now win 64–71% against fresh teams (was 54–69%).
+
 ## [0.4.5] - 2026-12-02 (firmware)
 
 Release image: `esp/release/forever-arena-v0.4.5.bin` (MD5 `c97d1924a78c79c34b0bcd8058016cd3`, 451,888 bytes). Boards are saved every 5 minutes, as in 0.4.3 (0.4.4 saved every 20 and was withdrawn).

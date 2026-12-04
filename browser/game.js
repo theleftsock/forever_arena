@@ -201,8 +201,9 @@ function heal(u, t) {
 }
 
 // Enemy tanks within their taunt radius pull aggro; otherwise nearest enemy.
+// Monsters ignore summoned spheres: never target or chase them.
 function pickTarget(u) {
-  const enemies = enemiesOf(u);
+  const enemies = enemiesOf(u).filter(e => !(CLASSES[u.cls].monster && e.minion));
   const taunters = enemies.filter(e => e.stats.tauntRadius && dist(u, e) <= e.stats.tauntRadius);
   return nearest(u, taunters.length ? taunters : enemies);
 }
