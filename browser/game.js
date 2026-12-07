@@ -1,6 +1,6 @@
 const canvas = document.getElementById('arena');
 const ctx = canvas.getContext('2d');
-const W = canvas.width, H = canvas.height;
+const W = 640, H = 640;   // world size; the canvas is drawn at its on-screen size (fitCanvas)
 const ARENA = { x: W / 2, y: H / 2, r: Math.min(W, H) / 2 - 24 };
 const UNIT_R = 12;
 const PROJECTILE_SPEED = 340;
@@ -103,6 +103,30 @@ function buildStats(m) {
 }
 
 const rosterStr = t => t.members.map(m => `${m.name} (${CLASSES[m.cls].label})`).join(', ');
+
+// Snapshot of a character for the leaderboard (saved in browser storage and data/boards.json):
+// what it was built from plus its stats and gear as they were, so later balance changes don't
+// alter the record.
+const STAT_KEYS = ['maxHp', 'armor', 'res', 'speed', 'phys', 'mag', 'hit', 'range', 'attackCd'];
+function memberRecord(m) {
+  const st = buildStats(m), stats = {};
+  for (const k of STAT_KEYS) stats[k] = +(+st[k]).toFixed(k === 'hit' || k === 'attackCd' ? 2 : 1);
+  return { name: m.name, cls: m.cls, classLabel: CLASSES[m.cls].label, sprite: m.sprite || 'A',
+    attrs: { ...m.attrs }, items: [...m.items],
+    gear: m.items.map(id => `${ITEMS[id].slot}: ${ITEMS[id].name}`), stats };
+}
+
+// Character card as on the arena page (team panel and Boards view). r = memberRecord(...).
+function memberCard(r, color) {
+  const s = r.stats;
+  const pts = ATTRS.map(k => `${ATTR_LABEL[k]} ${r.attrs[k] ?? 0}`).join(' ');
+  return `<div class="unit" style="border-color:${color}">
+    <h3>${esc(r.name)} — ${esc(r.classLabel)}</h3>
+    <div class="sub">${r.gear.map(esc).join(' · ') || 'monster: no items'}<br>points: ${pts}</div>
+    <div class="stats">HP ${s.maxHp} ARM ${s.armor} RES ${s.res} SPD ${s.speed}<br>` +
+    `PHY ${+(+s.phys).toFixed(1)} MAG ${+(+s.mag).toFixed(1)} HIT ${Math.round(s.hit * 100)}% RNG ${s.range} CD ${+(+s.attackCd).toFixed(2)}s</div>
+  </div>`;
+}
 
 // ---------- movement ----------
 function moveToward(u, tx, ty, dt, stopDist = 0) {
@@ -379,17 +403,101 @@ function endRound(winSide, reason) {
   w.wins++;
 
   const entry = boards.leaders.find(e => e.id === w.id);
-  if (entry) entry.wins = w.wins;
-  else boards.leaders.push({ id: w.id, name: w.name, wins: w.wins, roster: rosterStr(w) });
-  boards.leaders.sort((a, b) => b.wins - a.wins);
-  boards.leaders = boards.leaders.slice(0, 50);
-
+  if (entry) { entry.wins = w.wins; if (!entry.members) entry.members = w.members.map(memberRecord); }
+  else boards.leaders.push({ id: w.id, name: w.name, wins: w.wins, roster: rosterStr(w), members: w.members.map(memberRecord) });
   boards.losers.unshift({ id: l.id, name: l.name, wins: l.wins, roster: rosterStr(l), beatenBy: w.name, round });
-  boards.losers = boards.losers.slice(0, 25);
+  trimBoards();
 
   saveBoards();
   renderBoards();
   log(`${w.name} win${reason ? ' ' + reason : ''} (${w.wins} total)`, SIDE_COLORS[winSide]);
+}
+
+// Leaderboard: top settings.leaderMax by wins. Loser board: last settings.loserMax.
+function trimBoards() {
+  boards.leaders.sort((a, b) => b.wins - a.wins);
+  boards.leaders = boards.leaders.slice(0, settings.leaderMax);
+  boards.losers = boards.losers.slice(0, settings.loserMax);
+}
+
+// ---------- boards file (permanent storage) ----------
+// Served by tools/server/serve.js (http://localhost:8080), the boards and round are also kept
+// in data/boards.json: loaded at start (it wins over this browser's storage) and written after
+// every change. Opened as a local file there is no server; Download/Load in settings instead.
+// Several arena windows (even in different browsers) share the file: it carries a revision
+// number, a window checks it every few seconds and takes any newer boards, and a round result
+// from a window that hasn't seen the latest boards is refused (the window then takes the file's).
+// Clears, resets, size changes and Load are forced, so they always win.
+const FILE_MODE = /^https?:$/.test(location.protocol || '');
+const FILE_POLL_MS = 3000;
+let fileState = FILE_MODE ? 'connecting' : 'off';   // off | connecting | ok | error
+let fileRev = 0;                                     // revision of the file this window last saw
+let filePutBusy = false, filePutAgain = false, filePutForce = false;
+function boardsData() {
+  return { version: 1, saved: new Date().toISOString(), round, leaders: boards.leaders, losers: boards.losers };
+}
+const boardsJson = () => JSON.stringify(boardsData());
+function writeBoardsFile(force = false) {
+  if (!FILE_MODE || fileState === 'connecting') return;
+  if (force) filePutForce = true;
+  if (filePutBusy) { filePutAgain = true; return; }
+  filePutBusy = true;
+  const forced = filePutForce;
+  filePutForce = false;
+  fetch('api/boards', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...boardsData(), baseRev: fileRev, force: forced }) })
+    .then(r => (r.ok || r.status === 409 ? r.json().then(d => [r.status, d]) : Promise.reject(r.status)))
+    .then(([status, d]) => {
+      fileState = 'ok';
+      if (status === 409) { if (!filePutForce) filePutAgain = false; adoptFile(d); }   // stale: take the file's
+      else fileRev = d.rev;
+    })
+    .catch(() => { fileState = 'error'; })
+    .finally(() => {
+      filePutBusy = false;
+      if (filePutAgain) { filePutAgain = false; writeBoardsFile(); }
+    });
+}
+// Replace boards and round with a saved file's contents (server load or Load boards.json).
+function applyBoardsData(d) {
+  if (!d || !Array.isArray(d.leaders) || !Array.isArray(d.losers)) return false;
+  boards = { leaders: d.leaders, losers: d.losers };
+  if (Number.isFinite(d.round)) { round = d.round; titleShownFor = 0; }
+  trimBoards();
+  return true;
+}
+// Take boards changed by another window; saved to this browser's storage, not written back.
+function adoptFile(d) {
+  if (!applyBoardsData(d)) return;
+  fileRev = d.rev || 0;
+  saveLocal();
+  renderBoards();
+}
+function loadBoardsFile() {
+  if (!FILE_MODE) return;
+  fetch('api/boards', { cache: 'no-store' })
+    .then(r => (r.status === 204 ? null : r.ok ? r.json() : Promise.reject(r.status)))   // 204: no file yet
+    .then(d => {
+      fileState = 'ok';
+      if (d && applyBoardsData(d)) {
+        fileRev = d.rev || 0;
+        log(`Boards loaded from data/boards.json (${boards.leaders.length} leaders, ${boards.losers.length} losers)`);
+        saveLocal();
+      } else saveBoards(true);   // first run: writes this browser's boards to the file
+      renderBoards();
+      setInterval(pollBoardsFile, FILE_POLL_MS);
+    })
+    .catch(() => { fileState = 'error'; log('No boards server: boards kept in this browser only', '#c0392b'); renderBoards(); });
+}
+function pollBoardsFile() {
+  if (filePutBusy) return;
+  fetch('api/boards', { cache: 'no-store' })
+    .then(r => (r.ok && r.status !== 204 ? r.json() : null))
+    .then(d => {
+      fileState = 'ok';
+      if (d && (d.rev || 0) > fileRev && !filePutBusy) { adoptFile(d); log('Boards updated from data/boards.json (changed in another window)'); }
+    })
+    .catch(() => { fileState = 'error'; });
 }
 
 // resets counts Reset Round Counter presses (settings.html adds 1), so a running or
@@ -406,14 +514,19 @@ function loadBoards() {
   }
 }
 
-function saveBoards() {
+function saveLocal() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...boards, round, resets: roundResets })); } catch { /* ignore */ }
+}
+// force: a deliberate change (clear, reset, sizes, Load) that overrides other windows' boards.
+function saveBoards(force = false) {
   // A reset made elsewhere (settings.html, or another arena tab) wins over this tab's round.
   const d = readStore();
   if (d && (d.resets || 0) > roundResets) {
     roundResets = d.resets; round = d.round || 0; titleShownFor = 0;
     log('Round counter reset');
   }
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...boards, round, resets: roundResets })); } catch { /* ignore */ }
+  saveLocal();
+  writeBoardsFile(force);
 }
 
 // Apply changes made on settings.html: board clears, round reset, settings.
@@ -447,27 +560,30 @@ function renderRoster() {
   el.innerHTML = teams.map((team, side) => `
     <div class="team">
       <h2 style="color:${SIDE_COLORS[side]}">${SIDE_LABELS[side]}: ${esc(team.name)} — ${team.wins}W</h2>
-      ${team.members.map(m => {
-        const s = buildStats(m);
-        const pts = ATTRS.map(k => `${ATTR_LABEL[k]} ${m.attrs[k]}`).join(' ');
-        const derived = `HP ${s.maxHp} ARM ${s.armor} RES ${s.res} SPD ${s.speed}<br>` +
-          `PHY ${+s.phys.toFixed(1)} MAG ${+s.mag.toFixed(1)} HIT ${Math.round(s.hit * 100)}% RNG ${s.range} CD ${+s.attackCd.toFixed(2)}s`;
-        return `<div class="unit" style="border-color:${SIDE_COLORS[side]}">
-          <h3>${esc(m.name)} — ${CLASSES[m.cls].label}</h3>
-          <div class="sub">${m.items.map(id => `${ITEMS[id].slot}: ${ITEMS[id].name}`).join(' · ') || 'monster: no items'}<br>points: ${pts}</div>
-          <div class="stats">${derived}</div>
-        </div>`;
-      }).join('')}
+      ${team.members.map(m => memberCard(memberRecord(m), SIDE_COLORS[side])).join('')}
     </div>`).join('');
 }
 
+const BOARD_SHOWN = 15;   // leaderboard rows on the arena page; the Boards view shows all
+const leaderItems = (list, champId) => list.map(e => `
+    <li class="${e.id === champId ? 'champ' : ''}">${esc(e.name)} — ${e.wins}W${e.id === champId ? ' ★' : ''}
+      <div class="sub">${esc(e.roster)}</div></li>`).join('') || '<li class="sub">No winners yet</li>';
+const openLeaders = new Set();   // Boards view: leader ids whose character cards are open
 function renderBoards() {
   if (!$id('settings').hidden) renderSettings();
   const champId = teams && teams[0].wins > 0 ? teams[0].id : null;
-  document.getElementById('leaders').innerHTML = boards.leaders.slice(0, 15).map(e => `
-    <li class="${e.id === champId ? 'champ' : ''}">${esc(e.name)} — ${e.wins}W${e.id === champId ? ' ★' : ''}
-      <div class="sub">${esc(e.roster)}</div></li>`).join('') || '<li class="sub">No winners yet</li>';
-  document.getElementById('losers').innerHTML = boards.losers.map(e => `
+  $id('leaders').innerHTML = leaderItems(boards.leaders.slice(0, BOARD_SHOWN), champId);
+  if ($id('boards').hidden) return;
+  $id('all-leaders-h').textContent = `Leaderboard: top ${settings.leaderMax} (${boards.leaders.length})`;
+  $id('all-losers-h').textContent = `Loser Board: last ${settings.loserMax} (${boards.losers.length})`;
+  $id('all-leaders').innerHTML = boards.leaders.map(e => `
+    <li class="${e.id === champId ? 'champ' : ''}">
+      <button class="team-btn" data-id="${esc(e.id)}" aria-expanded="${openLeaders.has(e.id)}">${openLeaders.has(e.id) ? '▾' : '▸'} ${esc(e.name)} — ${e.wins}W${e.id === champId ? ' ★' : ''}</button>
+      <div class="sub">${esc(e.roster)}</div>
+      ${!openLeaders.has(e.id) ? '' : e.members ? `<div class="cards">${e.members.map(m => memberCard(m, '#b8860b')).join('')}</div>`
+        : '<div class="sub">No stats saved: this team was recorded before character stats were kept.</div>'}
+    </li>`).join('') || '<li class="sub">No winners yet</li>';
+  $id('all-losers').innerHTML = boards.losers.map(e => `
     <li>${esc(e.name)} — ${e.wins}W, lost to ${esc(e.beatenBy)} (R${e.round})
       <div class="sub">${esc(e.roster)}</div></li>`).join('') || '<li class="sub">No losers yet</li>';
 }
@@ -524,7 +640,15 @@ function update(dt) {
 }
 
 // ---------- render ----------
+// Draw at the canvas's on-screen pixel size (sharp when scaled up) in 640x640 world units.
+function fitCanvas() {
+  const px = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1)));
+  if (canvas.width !== px) canvas.width = canvas.height = px;
+  ctx.setTransform(px / W, 0, 0, px / H, 0, 0);
+}
+
 function draw() {
+  fitCanvas();
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, W, H);
 
@@ -730,23 +854,74 @@ document.getElementById('new').onclick = newGame;
 // so a separate settings page couldn't reach the arena's boards.
 const $id = id => document.getElementById(id);
 function renderSettings() {
-  $id('board-counts').textContent = `Leaderboard: ${boards.leaders.length} teams. Loser board: ${boards.losers.length} teams.`;
+  $id('board-counts').textContent = `Leaderboard: ${boards.leaders.length} of ${settings.leaderMax} teams. Loser board: ${boards.losers.length} of ${settings.loserMax} teams.`;
+  $id('file-status').textContent = {
+    ok: 'Saved permanently in data/boards.json after every round (served by tools/server/serve.js).',
+    connecting: 'Connecting to the boards server...',
+    error: 'The boards server did not answer: boards are kept in this browser only. Start it with node tools/server/serve.js.',
+    off: 'Opened as a local file: boards are kept in this browser only. For permanent storage in data/boards.json, run node tools/server/serve.js and open http://localhost:8080/. Or download a copy here.',
+  }[fileState];
   $id('round-now').textContent = `Current round: ${round}. Resetting makes the next battle round 1 and restarts the title screen count.`;
 }
+// Views over the arena: #settings and #boards. The arena keeps running underneath.
 function showSettings() {
   const open = location.hash === '#settings';
   $id('settings').hidden = !open;
+  $id('boards').hidden = location.hash !== '#boards';
   if (open) {
     $id('title-every').value = settings.titleEvery;
     $id('countdown').value = settings.countdown;
-    for (const m of ['title-msg', 'board-msg', 'round-msg']) $id(m).textContent = '';
+    $id('leader-max').value = settings.leaderMax;
+    $id('loser-max').value = settings.loserMax;
+    for (const m of ['title-msg', 'sizes-msg', 'board-msg', 'round-msg', 'file-msg']) $id(m).textContent = '';
     renderSettings();
   }
+  renderBoards();
 }
 window.addEventListener('hashchange', showSettings);
-$id('settings-close').onclick = () => {
-  history.replaceState(null, '', location.pathname + location.search);   // drop #settings
+const closeView = () => {
+  history.replaceState(null, '', location.pathname + location.search);   // drop #settings / #boards
   showSettings();
+};
+$id('settings-close').onclick = closeView;
+$id('boards-close').onclick = closeView;
+// Boards view: click a leaderboard team to show or hide its characters' stats.
+$id('all-leaders').onclick = ev => {
+  const b = ev.target.closest('.team-btn');
+  if (!b) return;
+  const id = b.dataset.id;
+  if (openLeaders.has(id)) openLeaders.delete(id); else openLeaders.add(id);
+  renderBoards();
+};
+$id('save-boards').onclick = () => {
+  const lm = Math.round(+$id('leader-max').value), xm = Math.round(+$id('loser-max').value);
+  const bad = n => !Number.isFinite(n) || n < 1 || n > BOARD_MAX_LIMIT;
+  if (bad(lm) || bad(xm)) { $id('sizes-msg').textContent = `Enter whole numbers from 1 to ${BOARD_MAX_LIMIT}.`; return; }
+  settings = { ...settings, leaderMax: lm, loserMax: xm };
+  saveSettings(settings);
+  trimBoards(); saveBoards(true); renderBoards();
+  $id('leader-max').value = lm; $id('loser-max').value = xm;
+  $id('sizes-msg').textContent = `Saved: leaderboard keeps the top ${lm}, loser board the last ${xm}.`;
+};
+$id('download-boards').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([boardsJson()], { type: 'application/json' }));
+  a.download = 'boards.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$id('load-boards-btn').onclick = () => $id('load-boards').click();
+$id('load-boards').onchange = ev => {
+  const f = ev.target.files[0];
+  ev.target.value = '';
+  if (!f) return;
+  f.text().then(t => {
+    let d = null;
+    try { d = JSON.parse(t); } catch { /* reported below */ }
+    if (!applyBoardsData(d)) { $id('file-msg').textContent = `${f.name}: not a boards file.`; return; }
+    saveBoards(true); renderBoards();
+    $id('file-msg').textContent = `Loaded ${f.name}: ${boards.leaders.length} leaders, ${boards.losers.length} losers, round ${round}.`;
+  });
 };
 $id('save-title').onclick = () => {
   const n = Math.round(+$id('title-every').value), cd = Math.round(+$id('countdown').value);
@@ -759,16 +934,16 @@ $id('save-title').onclick = () => {
     ` Countdown ${cd} s.`;
 };
 $id('clear-leaders').onclick = () => {
-  boards.leaders = []; saveBoards(); renderBoards(); renderSettings();
+  boards.leaders = []; saveBoards(true); renderBoards(); renderSettings();
   $id('board-msg').textContent = 'Leaderboard cleared.';
 };
 $id('clear-losers').onclick = () => {
-  boards.losers = []; saveBoards(); renderBoards(); renderSettings();
+  boards.losers = []; saveBoards(true); renderBoards(); renderSettings();
   $id('board-msg').textContent = 'Loser board cleared.';
 };
 $id('reset-rounds').onclick = () => {
   round = 0; titleShownFor = 0; roundResets++;
-  saveBoards(); renderSettings();
+  saveBoards(true); renderSettings();
   log('Round counter reset');
   $id('round-msg').textContent = 'Round counter reset. The next battle is round 1.';
 };
@@ -795,8 +970,10 @@ document.querySelectorAll('.speed').forEach(btn => {
 });
 
 loadBoards();
+trimBoards();
 newGame();
 showSettings();
+loadBoardsFile();
 $id('ls-pause').onclick = e => {
   lsPaused = !lsPaused;
   e.target.textContent = lsPaused ? 'Resume' : 'Pause';

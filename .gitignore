@@ -24,3 +24,6 @@ geektv/*
 .DS_Store
 .vscode/
 *.swp
+
+# Browser boards saved by tools/server/serve.js
+data/

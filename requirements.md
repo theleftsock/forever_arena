@@ -10,7 +10,7 @@ Browser:
 - HTML5 (HyperText Markup Language) + Canvas 2D API for rendering.
 - Plain JavaScript (ES2020), no framework, no build step.
 - Classic `<script>` tags (not ES modules) so the pages run from `file://` with a double-click.
-- Browser `localStorage` for leaderboard / loser board persistence.
+- Browser `localStorage` for leaderboard / loser board persistence; permanently in `data/boards.json` when served by `tools/server/serve.js`.
 - No external dependencies.
 
 ## 3. Arena
@@ -158,21 +158,24 @@ Values before attribute points and items.
 | War Horn | Tank | tauntRadius +40, maxHp +10 |
 
 ## 10. Leaderboard & Loser Board
-- R-24: **Leaderboard**: a team is added when it wins a round; its win count updates on each further win. Sorted by wins, top 15 shown, max 50 stored. The reigning champion is highlighted with ★.
-- R-25: **Loser Board**: every losing team is added with its win count at time of loss, who beat it, and the round number. Most recent first, max 25 stored.
+- R-24: **Leaderboard**: a team is added when it wins a round; its win count updates on each further win. Sorted by wins, top 15 shown on the arena page, top N stored (setting, default 50). The reigning champion is highlighted with ★.
+- R-25: **Loser Board**: every losing team is added with its win count at time of loss, who beat it, and the round number. Most recent first, last N stored (setting, default 100). Shown only in the Boards view (R-27a).
 - R-26: A champion that loses keeps its leaderboard entry and is also added to the loser board.
-- R-27: Boards and round counter persist in `localStorage`; "Clear Boards" resets them. Storage failures are ignored.
+- R-27: Boards and round counter persist in `localStorage`; Clear Leaderboard / Clear Loser Board reset them. Storage failures are ignored.
+- R-27a: Boards view (`arena.html#boards`, arena's Boards button and the link under the leaderboard): the full stored leaderboard and loser board side by side, over the arena, which keeps running. Clicking a leaderboard team opens or closes its character cards (same as the arena's team panel).
+- R-27c: Each leaderboard entry stores `members`: per character `name`, `cls`, `classLabel`, `sprite`, `attrs`, `items` (ids), `gear` ("slot: name"), and `stats` (maxHp, armor, res, speed, phys, mag, hit, range, attackCd) as built when the team first won, so later balance changes don't alter the record. Entries saved before this have no `members` until the team wins again.
+- R-27b: Permanent storage: served by `node tools/server/serve.js` (http://localhost:8080/), the boards and round count are also written to `data/boards.json` (git-ignored) after every change and loaded from it at start, where the file wins over browser storage. The file carries a revision number `rev`; each window polls it every 3 s and adopts newer boards. A PUT whose `baseRev` isn't the current revision is refused (409, reply is the current file) unless it is forced; Clear Leaderboard, Clear Loser Board, Reset Round Counter, board sizes and Load boards.json are forced. Opened as a local file, settings offer Download boards.json and Load boards.json instead.
 
 ## 11. UI
 - R-28: Units drawn as simple 12×12 pixel-art sprites per class (`sprites.js`), 2 px per cell, drawn 80% width = 19.2×24 px (same height as the 12 px radius unit circle, 20% narrower; `SPRITE_WIDTH_SCALE`). Every filled cell center is within 11.5 px of the sprite center. Team color fills cloth/armor cells ('T'). Each character is assigned a random design for its class when generated (`SPRITES` = design A, plus `SPRITE_VARIANTS` B–D in `sprite-variants.js`) and keeps it. Sprites face their current target (mirrored horizontally). HP bar above, name below. Tanks show a faint dashed taunt ring. Melee swings show a ring in the physical color (blue); arrows are also blue.
 - R-29: Dead units drawn as a faded gray X.
 - R-30: Arrows drawn blue, magic orbs yellow.
-- R-30a: 4-column grid layout: arena canvas | teams + log | leaderboard | loser board. Columns scale with window width (arena ≈ 2.2 : 1.3 : 1 : 1); canvas scales to its column, capped to viewport height. Collapses to 2 columns under 1200 px and 1 column under 720 px.
+- R-30a: 3-column grid layout: arena canvas | teams + log | leaderboard. Columns scale with window width (arena ≈ 3 : 1.15 : 0.85); the canvas draws the 640×640 world at its on-screen pixel size, so every size ratio stays the same, capped to viewport height. Collapses to 2 columns under 1200 px and 1 column under 720 px.
 - R-31: Side panel: controls, color legend, both teams' members with items, attribute points and derived stats, combat log.
 - R-32: Controls: New Teams, Pause/Resume, speed 1x/2x/4x/8x (default 8x), Settings (opens the settings view, `arena.html#settings`).
 - R-32a: After every round whose number is a multiple of N (setting, default 200, 0 = off) the arena shows the title screen (`index.html`) over the game, which waits. When the title screen's countdown (R-32c) ends, the leaderboard screen (top 15, with the same countdown, Pause and Enter the Arena) shows, then the next battle starts. Enter the Arena on the title screen skips both.
 - R-32c: The home page counts down (countdown setting; Firefox opened from files can't read it and uses 10 s) with a Pause/Resume button, then opens the arena with the leaderboard screen first (`arena.html#leaders`). Inside the arena's title break it hands back to the arena, which shows the leaderboard screen.
-- R-32b: Settings view inside the arena page (`arena.html#settings`, linked from the home page and the arena's Settings button; `settings.html` redirects there): title screen every N rounds, countdown seconds (default 10, 1–300; used by the title and leaderboard screens), Clear Leaderboard, Clear Loser Board, Reset Round Counter (next battle is round 1). Saved in localStorage. It is part of the arena page, not a separate file, because Firefox gives each local file its own storage.
+- R-32b: Settings view inside the arena page (`arena.html#settings`, linked from the home page and the arena's Settings button; `settings.html` redirects there): title screen every N rounds, countdown seconds (default 10, 1–300; used by the title and leaderboard screens), leaderboard size (default 50) and loser board size (default 100), 1–1000 each (lowering drops the extra entries at once), Clear Leaderboard, Clear Loser Board, Reset Round Counter (next battle is round 1). Saved in localStorage. It is part of the arena page, not a separate file, because Firefox gives each local file its own storage.
 - R-33: Canvas shows round number, timer, sudden-death indicator and winner banner.
 
 ## 12. Future Work

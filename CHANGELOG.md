@@ -4,7 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Firmware versi
 
 ## [Unreleased]
 
+### Added
+- Browser Boards view (`arena.html#boards`, arena's Boards button): full leaderboard and loser board. Click a leaderboard team to see each character's card as on the arena page: class, items, attribute points and stats.
+- Leaderboard entries save each character (name, class, sprite design, attribute points, items, and stats as they were) in browser storage and `data/boards.json`. Teams recorded earlier have no character stats; they get them on their next win.
+- Browser settings: leaderboard size (default 50) and loser board size (default 100), 1–1000 each.
+- Permanent board storage: `node tools/server/serve.js` serves the browser game at http://localhost:8080/ and keeps the leaderboard, loser board and round count in `data/boards.json` (git-ignored), written after every round and loaded at start. Settings show where boards are saved and offer Download / Load boards.json, which also works when the files are opened directly.
+
 ### Changed
+- Browser arena page: 3 columns (arena | teams and log | leaderboard); the loser board moved to the Boards view. The arena is larger and drawn at its on-screen resolution, so sprites, text and effects scale up sharply with every size ratio unchanged.
+- Browser loser board keeps 100 teams (was 25).
+
+### Fixed
+- Boards file with several arena windows open (for example Chrome and Firefox): a window with older boards no longer writes them back over a Clear or Reset made in another window. `data/boards.json` has a revision number; windows check it every 3 seconds and take newer boards, and the server refuses a round result from a window that hasn't seen the latest revision.
 - Browser: monsters ignore summoned spheres and never target or chase them (spheres can still hit monsters). Monsters now win 64–71% against fresh teams (was 54–69%).
 
 ## [0.4.5] - 2026-12-02 (firmware)

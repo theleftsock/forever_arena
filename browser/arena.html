@@ -7,14 +7,16 @@
 <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&display=swap" rel="stylesheet">
 <style>
   body { margin: 0; background: #fff; color: #111; font: 14px/1.4 system-ui, sans-serif; padding: 16px; }
-  /* 4 columns: arena | teams + log | leaderboard | loser board */
+  /* 3 columns: arena | teams + log | leaderboard (the loser board is in the Boards view) */
   .layout { display: grid; gap: 16px; align-items: start;
-            grid-template-columns: minmax(320px, 2.2fr) minmax(260px, 1.3fr) minmax(180px, 1fr) minmax(180px, 1fr); }
-  /* canvas keeps 640x640 internal resolution and scales to its column, capped to viewport height */
+            grid-template-columns: minmax(320px, 3fr) minmax(260px, 1.15fr) minmax(200px, 0.85fr); }
+  /* canvas: 640x640 world units drawn at the column's on-screen size (game.js fitCanvas),
+     so everything keeps its proportions; capped to the viewport height */
   canvas { border: 1px solid #ddd; display: block; width: 100%; max-width: calc(100vh - 34px);
            height: auto; aspect-ratio: 1; }
   .col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-  .board-list { max-height: calc(100vh - 110px); overflow-y: auto; }
+  .board-list { max-height: calc(100vh - 130px); overflow-y: auto; }
+  .more { font-size: 12px; }
   @media (max-width: 1200px) { .layout { grid-template-columns: minmax(320px, 1.6fr) minmax(260px, 1fr); } }
   @media (max-width: 720px)  { .layout { grid-template-columns: 1fr; } canvas { max-width: none; } }
   .controls button { padding: 4px 10px; margin: 0 4px 4px 0; cursor: pointer; }
@@ -64,6 +66,20 @@
                       cursor: pointer; box-shadow: 2px 2px 0 #111; }
   .countdown button.primary { background: #111; color: #fff; }
   .countdown button:active { transform: translate(2px, 2px); box-shadow: none; }
+  /* boards view (game.js): full leaderboard and loser board, over the arena, which keeps running */
+  #boards { position: fixed; inset: 0; background: #fff; z-index: 9; overflow-y: auto; padding: 16px; box-sizing: border-box; }
+  #boards[hidden] { display: none; }
+  #boards .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  #boards .top h1 { font-size: 20px; margin: 0; }
+  #boards .top button { padding: 4px 10px; cursor: pointer; }
+  #boards .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 720px) { #boards .cols { grid-template-columns: 1fr; } }
+  #boards h2 { font-size: 16px; margin: 0 0 6px; }
+  #boards ol { font-size: 13px; padding-left: 34px; }
+  #boards .note { color: #555; font-size: 12px; margin: 0 0 8px; }
+  #boards .team-btn { all: unset; cursor: pointer; font-weight: 600; }
+  #boards .team-btn:hover, #boards .team-btn:focus-visible { text-decoration: underline; }
+  #boards .cards { margin: 6px 0 10px; max-width: 460px; color: #111; font-weight: normal; }
   #log { font: 12px monospace; height: 160px; overflow-y: auto; border: 1px solid #ddd; padding: 6px; }
 </style>
 </head>
@@ -91,9 +107,21 @@
     <section>
       <h2>Boards</h2>
       <p id="board-counts"></p>
+      <label>Leaderboard keeps the top <input id="leader-max" type="number" min="1" max="1000" step="1"> teams</label><br>
+      <label>Loser board keeps the last <input id="loser-max" type="number" min="1" max="1000" step="1"> teams</label>
+      <p>Lowering a number drops the extra teams right away.</p>
+      <button id="save-boards">Save</button>
+      <div class="msg" id="sizes-msg"></div>
       <button id="clear-leaders">Clear Leaderboard</button>
       <button id="clear-losers">Clear Loser Board</button>
       <div class="msg" id="board-msg"></div>
+    </section>
+    <section>
+      <h2>Boards file</h2>
+      <p id="file-status"></p>
+      <button id="download-boards">Download boards.json</button>
+      <label><button id="load-boards-btn">Load boards.json</button><input id="load-boards" type="file" accept=".json,application/json" hidden></label>
+      <div class="msg" id="file-msg"></div>
     </section>
     <section>
       <h2>Round counter</h2>
@@ -104,12 +132,20 @@
     <button id="settings-close">Back to the Arena</button>
   </main>
 </div>
+<div id="boards" hidden>
+  <div class="top"><h1>Boards</h1><button id="boards-close">Back to the Arena</button></div>
+  <div class="cols">
+    <div><h2 id="all-leaders-h">Leaderboard</h2><p class="note">Ranked by wins. ★ = reigning champion. Click a team for its characters' stats.</p><ol id="all-leaders"></ol></div>
+    <div><h2 id="all-losers-h">Loser Board</h2><p class="note">Newest first.</p><ol id="all-losers"></ol></div>
+  </div>
+</div>
 <div class="layout">
   <canvas id="arena" width="640" height="640"></canvas>
 
   <div class="col">
     <div class="controls">
       <button onclick="location.href='index.html'">Home</button>
+      <button onclick="location.hash = 'boards'">Boards</button>
       <button onclick="location.hash = 'settings'">Settings</button>
       <button id="new">New Teams</button>
       <button id="pause">Pause</button>
@@ -131,11 +167,7 @@
   <div class="col">
     <h2 class="board">Leaderboard</h2>
     <ol id="leaders" class="board-list"></ol>
-  </div>
-
-  <div class="col">
-    <h2 class="board">Loser Board</h2>
-    <ol id="losers" class="board-list"></ol>
+    <a class="more" href="#boards" id="more-boards">Full leaderboard and loser board</a>
   </div>
 </div>
 

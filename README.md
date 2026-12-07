@@ -122,8 +122,9 @@ Each hero gets one random armor, one item and one weapon allowed for its class. 
 | War Horn | Tank | Taunt radius +40, HP +10 |
 
 ### Boards
-- **Leaderboard:** a team is added when it wins and its win count updates with each further win. Top 15 shown (browser keeps 50, device 20); the reigning champion is marked ★.
-- **Loser board:** every losing team, with its wins, who beat it and the round. Browser keeps 25, device 20.
+- **Leaderboard:** a team is added when it wins and its win count updates with each further win. Top 15 shown next to the arena (browser keeps the top 50 by default, device 20); the reigning champion is marked ★.
+- **Loser board:** every losing team, with its wins, who beat it and the round. Browser keeps the last 100 by default, device 20.
+- **Boards view (browser):** the arena's **Boards** button shows the full leaderboard and loser board. Click a leaderboard team to see each character's class, items, points and stats, saved with the team.
 
 ### Title and leaderboard screens
 - **Browser:** after every round whose number is a multiple of the "title screen every N rounds" setting (default 200), the arena pauses and shows the home page with a countdown (default 10 s). Then a full-window leaderboard (top 15) shows for the same countdown, and the next battle starts. Both screens have Pause; Enter the Arena skips ahead. Opening the home page on its own counts down the same way into the arena.
@@ -132,10 +133,12 @@ Each hero gets one random armor, one item and one weapon allowed for its class. 
 ### Settings (browser)
 Open with the arena's **Settings** button or the home page's **Settings** link (`arena.html#settings`):
 - Title screen every N rounds (default 200; 0 turns it off) and the countdown length (default 10 s, 1–300).
+- Leaderboard size (default 50) and loser board size (default 100).
 - Clear Leaderboard, Clear Loser Board.
+- Download boards.json, Load boards.json.
 - Reset Round Counter (the next battle is round 1).
 
-Settings and boards are saved in the browser's local storage. The settings view is part of the arena page because Firefox gives each local file its own storage.
+Settings and boards are saved in the browser's local storage. With the local server (below) the boards and round count are also saved permanently in `data/boards.json`. The settings and boards views are part of the arena page because Firefox gives each local file its own storage.
 
 ### Browser and firmware versions
 Firmware 0.4.0 runs the same game as the browser: all classes, monsters, items and numbers above. The browser alone has the home page, sprite gallery, settings view and adjustable break timing; the device uses 200 rounds and 10 s. Anything listed under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) is browser-only until the next firmware release.
@@ -156,7 +159,35 @@ Full rules and numbers: [`requirements.md`](requirements.md). Changes by version
 
 ## Play in a browser
 
-Open `browser/index.html` (home page; the game is `browser/arena.html`, the sprite gallery `browser/sprites.html`). Nothing to install. Boards and settings are stored in the browser's local storage. The home page's title font loads from Google Fonts; offline it falls back to a plain serif.
+Two ways to run it. Both play the same game; they differ in where the boards are saved.
+
+### Option 1: open the files (boards saved in the browser)
+1. Open `browser/index.html` in Chrome, Firefox or Safari (double-click it, or drag it into a browser window).
+2. The home page counts down into the arena (`browser/arena.html`).
+
+Boards and settings are kept in that browser's local storage. Clearing the browser's data erases them, and each browser has its own copy.
+
+### Option 2: local server (boards saved permanently in `data/boards.json`)
+Needs [Node.js](https://nodejs.org/) 16 or newer (`node --version` to check; on a Mac `brew install node`). No packages to install.
+
+1. Open a terminal in the repository folder and start the server:
+   ```sh
+   cd forever_arena
+   node tools/server/serve.js
+   ```
+   It prints `Forever Arena: http://localhost:8080/  (boards: data/boards.json)`.
+2. Open http://localhost:8080/ in any browser.
+3. Leave the terminal open while you play. Stop the server with Ctrl+C.
+
+Another port: `node tools/server/serve.js 9000`, then open http://localhost:9000/.
+
+The leaderboard, loser board and round count are written to `data/boards.json` after every round and loaded from it on start, so they survive clearing the browser and are shared by every browser on this computer. Several arena windows can be open at once, even in different browsers: each checks the file every 3 seconds and takes newer boards, and Clear, Reset Round Counter, board sizes and Load apply to all of them. Settings (Arena → Settings → Boards file) shows whether the file is being saved. The server only answers this computer (`127.0.0.1`), not the network. `data/` is git-ignored.
+
+**Bring boards over from Option 1:** browser storage for a file and for `localhost` are separate, so boards don't carry over on their own. In the file version open Settings → Download boards.json; then on http://localhost:8080/ open Settings → Load boards.json and pick that file. It is saved to `data/boards.json` right away.
+
+**Back up or move boards:** copy `data/boards.json`, or use Download boards.json. To start over, stop the server and delete `data/boards.json` (or use Clear Leaderboard / Clear Loser Board / Reset Round Counter in Settings).
+
+The home page's title font loads from Google Fonts; offline it falls back to a plain serif.
 
 ## Install on a SmallTV Ultra
 
